@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     owner_password: str = "riseon123"
     jwt_secret: str = "riseon-dev-jwt-secret-key-change-in-production-2026"
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 10080
+    jwt_expire_minutes: int = 525600
 
     letterhead_image_path: str = "./app/assets/letterhead.jpg"
     agreements_dir: str = "./generated_agreements"

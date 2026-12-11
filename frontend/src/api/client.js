@@ -1,28 +1,111 @@
 const TOKEN_KEY = "riseon_jwt_token";
 const USERNAME_KEY = "riseon_owner_username";
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
+const READ_CACHE = new Map();
 
 let onUnauthorized = null;
+
+function readCookie(name) {
+  try {
+    const prefix = `${encodeURIComponent(name)}=`;
+    const parts = document.cookie ? document.cookie.split("; ") : [];
+    for (const part of parts) {
+      if (part.startsWith(prefix)) {
+        return decodeURIComponent(part.slice(prefix.length));
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function writeCookie(name, value, maxAge) {
+  try {
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(value)}; max-age=${maxAge}; path=/; SameSite=Lax${secure}`;
+  } catch {
+    // ignore
+  }
+}
 
 export function setOnUnauthorized(cb) {
   onUnauthorized = cb;
 }
 
 export function getStoredToken() {
-  return localStorage.getItem(TOKEN_KEY);
+  const ls = localStorage.getItem(TOKEN_KEY);
+  if (ls) return ls;
+  const ck = readCookie(TOKEN_KEY);
+  if (ck) {
+    localStorage.setItem(TOKEN_KEY, ck);
+    return ck;
+  }
+  return null;
 }
 
 export function getStoredUsername() {
-  return localStorage.getItem(USERNAME_KEY);
+  const ls = localStorage.getItem(USERNAME_KEY);
+  if (ls) return ls;
+  const ck = readCookie(USERNAME_KEY);
+  if (ck) {
+    localStorage.setItem(USERNAME_KEY, ck);
+    return ck;
+  }
+  return null;
 }
 
 export function saveAuth(token, username) {
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USERNAME_KEY, username);
+  writeCookie(TOKEN_KEY, token, COOKIE_MAX_AGE);
+  writeCookie(USERNAME_KEY, username, COOKIE_MAX_AGE);
+}
+
+export function clearReadCache() {
+  READ_CACHE.clear();
+  try {
+    sessionStorage.removeItem("riseon_read_cache_v1");
+  } catch {
+    // ignore
+  }
+}
+
+export function getCachedData(key) {
+  if (READ_CACHE.has(key)) return READ_CACHE.get(key);
+  try {
+    const raw = sessionStorage.getItem("riseon_read_cache_v1");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && key in parsed) {
+        READ_CACHE.set(key, parsed[key]);
+        return parsed[key];
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function setCachedData(key, value) {
+  READ_CACHE.set(key, value);
+  try {
+    const raw = sessionStorage.getItem("riseon_read_cache_v1");
+    const existing = raw ? JSON.parse(raw) : {};
+    existing[key] = value;
+    sessionStorage.setItem("riseon_read_cache_v1", JSON.stringify(existing));
+  } catch {
+    // ignore
+  }
 }
 
 export function clearAuth() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USERNAME_KEY);
+  writeCookie(TOKEN_KEY, "", 0);
+  writeCookie(USERNAME_KEY, "", 0);
+  clearReadCache();
 }
 
 export class ApiError extends Error {
@@ -55,6 +138,11 @@ async function request(path, options = {}, skipUnauthorized = false) {
   if (res.status === 401 && !skipUnauthorized) {
     clearAuth();
     if (onUnauthorized) onUnauthorized();
+  }
+
+  const method = (options.method || "GET").toUpperCase();
+  if (res.ok && method !== "GET" && !skipUnauthorized) {
+    clearReadCache();
   }
 
   if (res.status === 204) return null;

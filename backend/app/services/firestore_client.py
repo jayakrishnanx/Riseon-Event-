@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from datetime import date, datetime, time, timezone
 import threading
 import time as time_mod
@@ -11,6 +12,32 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 
 _TOKEN_LOCK = threading.Lock()
 _TOKEN_CACHE: dict[tuple[str, str], tuple[str, float]] = {}
+
+_ORIGINAL_HTTPX_CLIENT = httpx.Client
+_CLIENT_LOCK = threading.Lock()
+_SHARED_HTTP_CLIENT: httpx.Client | None = None
+
+
+@contextmanager
+def _firestore_http_client():
+    """Reuse a keep-alive httpx.Client in production while honoring test monkeypatches."""
+    global _SHARED_HTTP_CLIENT
+    if httpx.Client is _ORIGINAL_HTTPX_CLIENT:
+        if _SHARED_HTTP_CLIENT is None or _SHARED_HTTP_CLIENT.is_closed:
+            with _CLIENT_LOCK:
+                if _SHARED_HTTP_CLIENT is None or _SHARED_HTTP_CLIENT.is_closed:
+                    _SHARED_HTTP_CLIENT = _ORIGINAL_HTTPX_CLIENT(
+                        timeout=20.0,
+                        limits=httpx.Limits(
+                            max_keepalive_connections=10,
+                            max_connections=20,
+                        ),
+                    )
+        yield _SHARED_HTTP_CLIENT
+        return
+
+    with httpx.Client(timeout=20.0) as patched_client:
+        yield patched_client
 
 
 def _encode_value(value: Any) -> dict[str, Any]:
@@ -130,7 +157,7 @@ class FirestoreRestClient:
         return {"Authorization": f"Bearer {self._get_access_token(client)}"}
 
     def next_sequence(self, counter_name: str) -> int:
-        with httpx.Client(timeout=20.0) as client:
+        with _firestore_http_client() as client:
             res = client.post(
                 f"{self.docs_base}:commit",
                 headers=self._headers(client),
@@ -155,7 +182,7 @@ class FirestoreRestClient:
             return int(data["writeResults"][0]["transformResults"][0]["integerValue"])
 
     def get_doc(self, collection: str, doc_id: str | int) -> dict[str, Any] | None:
-        with httpx.Client(timeout=20.0) as client:
+        with _firestore_http_client() as client:
             res = client.get(
                 f"{self.docs_base}/{collection}/{doc_id}",
                 headers=self._headers(client),
@@ -168,7 +195,7 @@ class FirestoreRestClient:
     def list_docs(self, collection: str) -> list[dict[str, Any]]:
         docs: list[dict[str, Any]] = []
         page_token: str | None = None
-        with httpx.Client(timeout=20.0) as client:
+        with _firestore_http_client() as client:
             headers = self._headers(client)
             while True:
                 params: dict[str, Any] = {"pageSize": 300}
@@ -193,7 +220,7 @@ class FirestoreRestClient:
     def set_doc(
         self, collection: str, doc_id: str | int, data: dict[str, Any]
     ) -> dict[str, Any]:
-        with httpx.Client(timeout=20.0) as client:
+        with _firestore_http_client() as client:
             res = client.patch(
                 f"{self.docs_base}/{collection}/{doc_id}",
                 headers=self._headers(client),
@@ -203,7 +230,7 @@ class FirestoreRestClient:
             return _decode_document(res.json()) if res.text else dict(data)
 
     def delete_doc(self, collection: str, doc_id: str | int) -> None:
-        with httpx.Client(timeout=20.0) as client:
+        with _firestore_http_client() as client:
             res = client.delete(
                 f"{self.docs_base}/{collection}/{doc_id}",
                 headers=self._headers(client),

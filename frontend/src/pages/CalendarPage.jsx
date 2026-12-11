@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api/client";
+import { api, getCachedData, setCachedData } from "../api/client";
 import { BookingCard } from "../components/BookingCard";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -31,24 +31,32 @@ export function CalendarPage() {
   const todayISO = getTodayISO();
 
   const [month, setMonth] = useState(getCurrentMonthYYYYMM());
+  const cacheKey = `calendar:${month}`;
   const [selectedDate, setSelectedDate] = useState(todayISO);
-  const [calData, setCalData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [calData, setCalData] = useState(() => getCachedData(`calendar:${getCurrentMonthYYYYMM()}`));
+  const [loading, setLoading] = useState(() => !getCachedData(`calendar:${getCurrentMonthYYYYMM()}`));
   const [error, setError] = useState("");
   const [showFullMonth, setShowFullMonth] = useState(true);
 
   const loadMonth = useCallback(async () => {
-    setLoading(true);
+    const cached = getCachedData(cacheKey);
+    if (cached) {
+      setCalData(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError("");
     try {
       const data = await api.getCalendar(month);
       setCalData(data);
+      setCachedData(cacheKey, data);
     } catch (err) {
-      setError(err.message || "Failed to load calendar.");
+      if (!cached) setError(err.message || "Failed to load calendar.");
     } finally {
       setLoading(false);
     }
-  }, [month]);
+  }, [cacheKey, month]);
 
   useEffect(() => {
     void loadMonth();

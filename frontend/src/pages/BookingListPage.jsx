@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api/client";
+import { api, getCachedData, setCachedData } from "../api/client";
 import { BookingCard } from "../components/BookingCard";
 import { useAuth } from "../context/AuthContext";
 
@@ -9,15 +9,22 @@ const STATUS_OPTIONS = ["", "Confirmed", "Completed", "Cancelled"];
 export function BookingListPage() {
   const navigate = useNavigate();
   const { username } = useAuth();
-  const [bookings, setBookings] = useState([]);
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `bookings:${search}|${dateFilter}|${statusFilter}`;
+  const [bookings, setBookings] = useState(() => getCachedData("bookings:||") || []);
+  const [loading, setLoading] = useState(() => !getCachedData("bookings:||"));
   const [error, setError] = useState("");
 
   const loadBookings = useCallback(async () => {
-    setLoading(true);
+    const cached = getCachedData(cacheKey);
+    if (cached) {
+      setBookings(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError("");
     try {
       const data = await api.listBookings({
@@ -26,19 +33,24 @@ export function BookingListPage() {
         status: statusFilter,
       });
       setBookings(data);
+      setCachedData(cacheKey, data);
     } catch (err) {
-      setError(err.message || "Failed to load bookings.");
+      if (!cached) setError(err.message || "Failed to load bookings.");
     } finally {
       setLoading(false);
     }
-  }, [search, dateFilter, statusFilter]);
+  }, [cacheKey, search, dateFilter, statusFilter]);
 
   useEffect(() => {
+    if (!search) {
+      void loadBookings();
+      return undefined;
+    }
     const timer = setTimeout(() => {
       void loadBookings();
-    }, 180);
+    }, 150);
     return () => clearTimeout(timer);
-  }, [loadBookings]);
+  }, [loadBookings, search]);
 
   const initial = (username || "O").slice(0, 1).toUpperCase();
 

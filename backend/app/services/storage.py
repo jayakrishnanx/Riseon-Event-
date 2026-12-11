@@ -1,5 +1,8 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
+import threading
+import time as time_mod
 from typing import Any, Callable, Protocol, runtime_checkable
 import uuid
 from fastapi import Depends
@@ -610,6 +613,13 @@ class SqlStore:
         return _snapshot_from_records(bookings, payments, agreements, quotations, cfg)
 
 
+_OWNER_CACHE_LOCK = threading.Lock()
+_OWNER_CACHE: dict[tuple[str, str], tuple[OwnerRecord, float]] = {}
+_OWNER_CACHE_TTL_SECONDS = 300.0
+_BACKUP_CFG_CACHE: dict[str, tuple[BackupConfigRecord, float]] = {}
+_BACKUP_CFG_TTL_SECONDS = 60.0
+
+
 class FirestoreStore:
     """Google Firebase Cloud Firestore storage implementation."""
 
@@ -723,13 +733,36 @@ class FirestoreStore:
             items.sort(key=lambda p: (p.paid_on, p.id), reverse=True)
         return grouped
 
+    def _cache_owner(self, record: OwnerRecord) -> OwnerRecord:
+        expires = time_mod.time() + _OWNER_CACHE_TTL_SECONDS
+        with _OWNER_CACHE_LOCK:
+            _OWNER_CACHE[(self.client.project_id, record.username)] = (record, expires)
+            _OWNER_CACHE[(self.client.project_id, "__first__")] = (record, expires)
+        return record
+
+    def _invalidate_owner_cache(self) -> None:
+        with _OWNER_CACHE_LOCK:
+            keys = [k for k in _OWNER_CACHE if k[0] == self.client.project_id]
+            for k in keys:
+                _OWNER_CACHE.pop(k, None)
+
     def ensure_owner(
         self, username: str, password_hash_fn: Callable[[], str]
     ) -> OwnerRecord:
+        now_ts = time_mod.time()
+        with _OWNER_CACHE_LOCK:
+            cached = _OWNER_CACHE.get((self.client.project_id, "__first__"))
+            if cached and cached[1] > now_ts:
+                return cached[0]
+
+        first_doc = self.client.get_doc("owners", 1)
+        if first_doc is not None:
+            return self._cache_owner(self._to_owner(first_doc))
+
         existing = self.client.list_docs("owners")
         if existing:
             existing.sort(key=lambda d: int(d["id"]))
-            return self._to_owner(existing[0])
+            return self._cache_owner(self._to_owner(existing[0]))
         now = datetime.now(timezone.utc)
         doc = {
             "id": 1,
@@ -738,12 +771,22 @@ class FirestoreStore:
             "created_at": now.isoformat(),
         }
         self.client.set_doc("owners", 1, doc)
-        return self._to_owner(doc)
+        return self._cache_owner(self._to_owner(doc))
 
     def get_owner_by_username(self, username: str) -> OwnerRecord | None:
+        now_ts = time_mod.time()
+        with _OWNER_CACHE_LOCK:
+            cached = _OWNER_CACHE.get((self.client.project_id, username))
+            if cached and cached[1] > now_ts:
+                return cached[0]
+
+        first_doc = self.client.get_doc("owners", 1)
+        if first_doc is not None and first_doc.get("username") == username:
+            return self._cache_owner(self._to_owner(first_doc))
+
         for doc in self.client.list_docs("owners"):
             if doc.get("username") == username:
-                return self._to_owner(doc)
+                return self._cache_owner(self._to_owner(doc))
         return None
 
     def update_owner(
@@ -757,13 +800,26 @@ class FirestoreStore:
         if password_hash is not None:
             doc["password_hash"] = password_hash
         self.client.set_doc("owners", owner_id, doc)
-        return self._to_owner(doc)
+        self._invalidate_owner_cache()
+        return self._cache_owner(self._to_owner(doc))
 
     def list_all_bookings(self) -> list[BookingRecord]:
-        payments_map = self._payments_by_booking()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            bookings_fut = pool.submit(self.client.list_docs, "bookings")
+            payments_fut = pool.submit(self.client.list_docs, "payments")
+            booking_docs = bookings_fut.result()
+            payment_docs = payments_fut.result()
+
+        payments_map: dict[int, list[PaymentRecord]] = {}
+        for doc in payment_docs:
+            rec = self._to_payment(doc)
+            payments_map.setdefault(rec.booking_id, []).append(rec)
+        for items in payments_map.values():
+            items.sort(key=lambda p: (p.paid_on, p.id), reverse=True)
+
         return [
             self._to_booking(doc, payments_map.get(int(doc["id"]), []))
-            for doc in self.client.list_docs("bookings")
+            for doc in booking_docs
         ]
 
     def list_bookings(
@@ -1044,6 +1100,12 @@ class FirestoreStore:
         return self._to_quotation(doc)
 
     def get_or_create_backup_config(self, settings: Settings) -> BackupConfigRecord:
+        now_ts = time_mod.time()
+        with _OWNER_CACHE_LOCK:
+            cached = _BACKUP_CFG_CACHE.get(self.client.project_id)
+            if cached and cached[1] > now_ts:
+                return cached[0]
+
         doc = self.client.get_doc("backup_configs", 1)
         if doc is None:
             doc = {
@@ -1072,7 +1134,13 @@ class FirestoreStore:
                 changed = True
             if changed:
                 self.client.set_doc("backup_configs", 1, doc)
-        return self._to_backup_config(doc)
+        record = self._to_backup_config(doc)
+        with _OWNER_CACHE_LOCK:
+            _BACKUP_CFG_CACHE[self.client.project_id] = (
+                record,
+                time_mod.time() + _BACKUP_CFG_TTL_SECONDS,
+            )
+        return record
 
     def update_backup_config(
         self, settings: Settings, fields: dict[str, Any]
@@ -1087,26 +1155,39 @@ class FirestoreStore:
             else:
                 doc[key] = value
         self.client.set_doc("backup_configs", 1, doc)
-        return self._to_backup_config(doc)
+        record = self._to_backup_config(doc)
+        with _OWNER_CACHE_LOCK:
+            _BACKUP_CFG_CACHE[self.client.project_id] = (
+                record,
+                time_mod.time() + _BACKUP_CFG_TTL_SECONDS,
+            )
+        return record
 
     def export_snapshot_dict(self) -> dict[str, Any]:
-        bookings = sorted(
-            [self._to_booking(d, []) for d in self.client.list_docs("bookings")],
-            key=lambda b: b.id,
-        )
-        payments = sorted(
-            [self._to_payment(d) for d in self.client.list_docs("payments")],
-            key=lambda p: p.id,
-        )
-        agreements = sorted(
-            [self._to_agreement(d) for d in self.client.list_docs("agreements")],
-            key=lambda a: a.id,
-        )
-        quotations = sorted(
-            [self._to_quotation(d) for d in self.client.list_docs("quotations")],
-            key=lambda q: q.id,
-        )
-        cfg_doc = self.client.get_doc("backup_configs", 1)
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            b_fut = pool.submit(self.client.list_docs, "bookings")
+            p_fut = pool.submit(self.client.list_docs, "payments")
+            a_fut = pool.submit(self.client.list_docs, "agreements")
+            q_fut = pool.submit(self.client.list_docs, "quotations")
+            c_fut = pool.submit(self.client.get_doc, "backup_configs", 1)
+
+            bookings = sorted(
+                [self._to_booking(d, []) for d in b_fut.result()],
+                key=lambda b: b.id,
+            )
+            payments = sorted(
+                [self._to_payment(d) for d in p_fut.result()],
+                key=lambda p: p.id,
+            )
+            agreements = sorted(
+                [self._to_agreement(d) for d in a_fut.result()],
+                key=lambda a: a.id,
+            )
+            quotations = sorted(
+                [self._to_quotation(d) for d in q_fut.result()],
+                key=lambda q: q.id,
+            )
+            cfg_doc = c_fut.result()
         cfg = self._to_backup_config(cfg_doc) if cfg_doc else None
         return _snapshot_from_records(bookings, payments, agreements, quotations, cfg)
 

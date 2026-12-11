@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api/client";
+import { api, getCachedData, setCachedData } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { useAuth } from "../context/AuthContext";
 import { formatDate, formatINR } from "../utils/format";
@@ -10,9 +10,10 @@ export function QuotationsPage() {
   const navigate = useNavigate();
   const { username } = useAuth();
 
-  const [items, setItems] = useState([]);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `quotations:${search}`;
+  const [items, setItems] = useState(() => getCachedData("quotations:") || []);
+  const [loading, setLoading] = useState(() => !getCachedData("quotations:"));
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -21,22 +22,33 @@ export function QuotationsPage() {
   const [previewName, setPreviewName] = useState("Quotation.pdf");
 
   const loadQuotations = useCallback(async () => {
-    setLoading(true);
+    const cached = getCachedData(cacheKey);
+    if (cached) {
+      setItems(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError("");
     try {
       const data = await api.listQuotations(search);
       setItems(data);
+      setCachedData(cacheKey, data);
     } catch (err) {
-      setError(err.message || "Failed to load quotations.");
+      if (!cached) setError(err.message || "Failed to load quotations.");
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [cacheKey, search]);
 
   useEffect(() => {
-    const t = setTimeout(() => void loadQuotations(), 180);
+    if (!search) {
+      void loadQuotations();
+      return undefined;
+    }
+    const t = setTimeout(() => void loadQuotations(), 150);
     return () => clearTimeout(t);
-  }, [loadQuotations]);
+  }, [loadQuotations, search]);
 
   useEffect(() => {
     return () => {

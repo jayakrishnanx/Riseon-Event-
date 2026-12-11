@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api/client";
+import { api, getCachedData, setCachedData } from "../api/client";
 import { BookingCard } from "../components/BookingCard";
 import { useAuth } from "../context/AuthContext";
 import { formatINR } from "../utils/format";
@@ -15,18 +15,20 @@ function getTimeGreeting() {
 export function DashboardPage() {
   const navigate = useNavigate();
   const { username } = useAuth();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => getCachedData("dashboard"));
+  const [loading, setLoading] = useState(() => !getCachedData("dashboard"));
   const [error, setError] = useState("");
 
   const loadDashboard = useCallback(async () => {
-    setLoading(true);
+    const cached = getCachedData("dashboard");
+    if (!cached) setLoading(true);
     setError("");
     try {
       const res = await api.getDashboard();
       setData(res);
+      setCachedData("dashboard", res);
     } catch (err) {
-      setError(err.message || "Failed to load dashboard.");
+      if (!cached) setError(err.message || "Failed to load dashboard.");
     } finally {
       setLoading(false);
     }
