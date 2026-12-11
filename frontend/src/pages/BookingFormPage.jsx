@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, getCachedAge, getCachedData, setCachedData } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { DateInput } from "../components/DateInput";
@@ -17,12 +17,17 @@ const PAYMENT_METHODS = ["Cash", "UPI", "Bank"];
 
 export function BookingFormPage() {
   const { id } = useParams();
+  const locationState = useLocation().state;
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const isEdit = Boolean(id);
   const presetDate = searchParams.get("date");
 
-  const [loading, setLoading] = useState(isEdit);
+  const initialEditBooking = isEdit
+    ? locationState?.booking || getCachedData(`booking:${id}`) || null
+    : null;
+
+  const [loading, setLoading] = useState(isEdit && !initialEditBooking);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [submitError, setSubmitError] = useState("");
@@ -30,29 +35,46 @@ export function BookingFormPage() {
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [conflictWarningText, setConflictWarningText] = useState("");
 
-  const [customerName, setCustomerName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [eventDate, setEventDate] = useState(presetDate || getTodayISO());
-  const [startTime, setStartTime] = useState("18:00");
-  const [endTime, setEndTime] = useState("22:00");
-  const [location, setLocation] = useState("");
-  const [services, setServices] = useState("");
-  const [totalAmount, setTotalAmount] = useState("");
+  const [customerName, setCustomerName] = useState(
+    initialEditBooking?.customer_name || ""
+  );
+  const [phone, setPhone] = useState(initialEditBooking?.phone || "");
+  const [eventDate, setEventDate] = useState(
+    initialEditBooking?.event_date || presetDate || getTodayISO()
+  );
+  const [startTime, setStartTime] = useState(
+    initialEditBooking ? formatTimeInput(initialEditBooking.start_time) : "18:00"
+  );
+  const [endTime, setEndTime] = useState(
+    initialEditBooking ? formatTimeInput(initialEditBooking.end_time) : "22:00"
+  );
+  const [location, setLocation] = useState(initialEditBooking?.location || "");
+  const [services, setServices] = useState(initialEditBooking?.services || "");
+  const [totalAmount, setTotalAmount] = useState(
+    initialEditBooking ? String(initialEditBooking.total_amount) : ""
+  );
   const [advanceAmount, setAdvanceAmount] = useState("0");
   const [advanceMethod, setAdvanceMethod] = useState("Cash");
-  const [status, setStatus] = useState("Confirmed");
-  const [lightSoundTeam, setLightSoundTeam] = useState("");
-  const [djArtist, setDjArtist] = useState("");
-  const [workersNames, setWorkersNames] = useState("");
-  const [notes, setNotes] = useState("");
+  const [status, setStatus] = useState(initialEditBooking?.status || "Confirmed");
+  const [lightSoundTeam, setLightSoundTeam] = useState(
+    initialEditBooking?.light_sound_team_name || ""
+  );
+  const [djArtist, setDjArtist] = useState(
+    initialEditBooking?.dj_artist_name || ""
+  );
+  const [workersNames, setWorkersNames] = useState(
+    initialEditBooking?.workers_names || ""
+  );
+  const [notes, setNotes] = useState(initialEditBooking?.notes || "");
 
   useEffect(() => {
     if (!id) return;
     (async () => {
-      setLoading(true);
+      if (!initialEditBooking) setLoading(true);
       setLoadError("");
       try {
         const b = await api.getBooking(id);
+        setCachedData(`booking:${id}`, b);
         setCustomerName(b.customer_name);
         setPhone(b.phone);
         setEventDate(b.event_date);

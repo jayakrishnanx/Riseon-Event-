@@ -257,6 +257,10 @@ export const api = {
     return request(`/api/bookings/${id}`);
   },
 
+  getBookingDetails(id) {
+    return request(`/api/bookings/${id}/details`);
+  },
+
   createBooking(payload) {
     return request("/api/bookings", {
       method: "POST",

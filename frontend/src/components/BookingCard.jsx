@@ -92,7 +92,7 @@ export function BookingCard({ booking, onBookingUpdated }) {
       didSwipeRef.current = false;
       return;
     }
-    navigate(`/bookings/${booking.id}`);
+    navigate(`/bookings/${booking.id}`, { state: { summary: booking } });
   };
 
   return (

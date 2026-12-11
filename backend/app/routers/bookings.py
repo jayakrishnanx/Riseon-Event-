@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.auth import get_current_owner
 from app.models import BookingStatus
 from app.schemas import (
+    AgreementResponse,
     BookingCreate,
     BookingDetailResponse,
+    BookingFullDetailResponse,
     BookingSummaryResponse,
     BookingUpdate,
     ConflictCheckResponse,
@@ -110,6 +112,36 @@ def get_booking(
     return BookingDetailResponse(
         **summary.model_dump(),
         payments=[PaymentResponse.model_validate(p) for p in booking.payments],
+    )
+
+
+@router.get("/bookings/{booking_id}/details", response_model=BookingFullDetailResponse)
+def get_booking_full_details(
+    booking_id: int,
+    store: StorageBackend = Depends(get_store),
+    _owner=Depends(get_current_owner),
+) -> BookingFullDetailResponse:
+    booking, agreements = store.get_booking_with_agreements(booking_id)
+    if booking is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Booking not found",
+        )
+    summary = serialize_booking_summary(booking)
+    return BookingFullDetailResponse(
+        **summary.model_dump(),
+        payments=[PaymentResponse.model_validate(p) for p in booking.payments],
+        agreements=[
+            AgreementResponse(
+                id=a.id,
+                booking_id=a.booking_id,
+                version=a.version,
+                form_data=a.form_data,
+                pdf_url=f"/api/agreements/{a.id}/pdf",
+                created_at=a.created_at,
+            )
+            for a in agreements
+        ],
     )
 
 

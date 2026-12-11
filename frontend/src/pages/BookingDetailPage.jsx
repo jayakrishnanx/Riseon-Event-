@@ -1,49 +1,82 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { api, getCachedData, setCachedData } from "../api/client";
+import { api, getCachedAge, getCachedData, setCachedData } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { formatDate, formatINR, formatTime } from "../utils/format";
 import { shareOrDownloadPdf, triggerBlobDownload } from "../utils/pdfShare";
+
+function findCachedBooking(bookingId, locationState) {
+  if (locationState?.booking) return locationState.booking;
+  const cachedFull = getCachedData(`booking:${bookingId}`);
+  if (cachedFull) return cachedFull;
+  if (locationState?.summary) return locationState.summary;
+
+  const numId = Number(bookingId);
+  const cachedList = getCachedData("bookings:||");
+  if (Array.isArray(cachedList)) {
+    const match = cachedList.find((item) => item.id === numId);
+    if (match) return match;
+  }
+  const cachedDash = getCachedData("dashboard");
+  if (Array.isArray(cachedDash?.upcoming_bookings)) {
+    const match = cachedDash.upcoming_bookings.find((item) => item.id === numId);
+    if (match) return match;
+  }
+  return null;
+}
 
 export function BookingDetailPage() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
 
-  const initialBooking =
-    location.state?.booking || getCachedData(`booking:${id}`) || null;
+  const initialBooking = findCachedBooking(id, location.state);
+  const initialAgreements = getCachedData(`agreements:${id}`) || [];
   const isJustCreated = Boolean(location.state?.isNew && location.state?.booking);
 
   const [booking, setBooking] = useState(initialBooking);
-  const [agreements, setAgreements] = useState([]);
+  const [agreements, setAgreements] = useState(initialAgreements);
   const [loading, setLoading] = useState(!initialBooking);
+  const [detailsFetching, setDetailsFetching] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const [confirmAction, setConfirmAction] = useState(null); // "cancel" | "delete" | { type: "delete_payment", payment }
 
-  const loadData = useCallback(async () => {
-    const cached = getCachedData(`booking:${id}`);
-    if (!cached && !initialBooking) {
-      setLoading(true);
-    }
-    setError("");
-    try {
-      const [b, ags] = await Promise.all([
-        api.getBooking(id),
-        api.listAgreements(id),
-      ]);
-      setBooking(b);
-      setCachedData(`booking:${id}`, b);
-      setAgreements(ags || []);
-    } catch (err) {
-      if (!cached && !initialBooking) {
-        setError(err.message || "Failed to load booking.");
+  const loadData = useCallback(
+    async (force = false) => {
+      const existing = findCachedBooking(id, location.state);
+      if (
+        !force &&
+        getCachedData(`booking:${id}`) &&
+        getCachedAge(`booking:${id}`) < 10000
+      ) {
+        setLoading(false);
+        return;
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [id, initialBooking]);
+      if (!existing) {
+        setLoading(true);
+      }
+      setDetailsFetching(true);
+      setError("");
+      try {
+        const full = await api.getBookingDetails(id);
+        const { agreements: ags = [], ...bookingDetail } = full;
+        setBooking(bookingDetail);
+        setAgreements(ags);
+        setCachedData(`booking:${id}`, bookingDetail);
+        setCachedData(`agreements:${id}`, ags);
+      } catch (err) {
+        if (!existing) {
+          setError(err.message || "Failed to load booking.");
+        }
+      } finally {
+        setLoading(false);
+        setDetailsFetching(false);
+      }
+    },
+    [id, location.state]
+  );
 
   useEffect(() => {
     if (isJustCreated) {
@@ -64,12 +97,13 @@ export function BookingDetailPage() {
           status: "Cancelled",
         });
         setBooking(updated);
+        setCachedData(`booking:${id}`, updated);
       } else if (action === "delete") {
         await api.deleteBooking(booking.id);
         navigate("/bookings", { replace: true });
       } else if (action?.type === "delete_payment") {
         await api.deletePayment(action.payment.id);
-        await loadData();
+        await loadData(true);
       }
     } catch (err) {
       setError(err.message || "Action failed.");
@@ -236,14 +270,18 @@ export function BookingDetailPage() {
 
             <div className="card">
               <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
-                Payment History ({booking.payments.length})
+                Payment History ({(booking.payments || []).length})
               </h3>
-              {booking.payments.length === 0 ? (
+              {!Array.isArray(booking.payments) && detailsFetching ? (
+                <div style={{ color: "var(--text-muted)" }}>
+                  Loading payment history...
+                </div>
+              ) : (booking.payments || []).length === 0 ? (
                 <div style={{ color: "var(--text-muted)" }}>
                   No payments recorded yet.
                 </div>
               ) : (
-                booking.payments.map((p) => (
+                (booking.payments || []).map((p) => (
                   <div
                     key={p.id}
                     className="detail-row"
@@ -293,7 +331,11 @@ export function BookingDetailPage() {
               <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
                 Agreement Versions ({agreements.length})
               </h3>
-              {agreements.length === 0 ? (
+              {detailsFetching && agreements.length === 0 && !getCachedData(`agreements:${id}`) ? (
+                <div style={{ color: "var(--text-muted)" }}>
+                  Checking agreements...
+                </div>
+              ) : agreements.length === 0 ? (
                 <div style={{ color: "var(--text-muted)" }}>
                   No agreements generated yet. Tap <strong>Generate Agreement</strong> above.
                 </div>
@@ -368,7 +410,11 @@ export function BookingDetailPage() {
                 type="button"
                 className="btn btn-primary"
                 disabled={busy}
-                onClick={() => navigate(`/bookings/${booking.id}/edit`)}
+                onClick={() =>
+                  navigate(`/bookings/${booking.id}/edit`, {
+                    state: { booking },
+                  })
+                }
               >
                 Edit Booking
               </button>

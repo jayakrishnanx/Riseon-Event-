@@ -39,6 +39,13 @@ def test_create_booking_with_advance_and_balance_calculation(
     assert body["payments"][0]["amount"] == 5000
     assert body["payments"][0]["method"] == "UPI"
 
+    details_res = client.get(f"/api/bookings/{body['id']}/details", headers=auth_headers)
+    assert details_res.status_code == 200
+    details = details_res.json()
+    assert details["booking_no"] == "BK-0001"
+    assert len(details["payments"]) == 1
+    assert details["agreements"] == []
+
     res2 = client.post(
         "/api/bookings",
         json=_sample_booking(customer_name="Meera Nair", phone="9123456789", advance_amount=0),

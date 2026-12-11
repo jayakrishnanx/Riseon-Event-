@@ -160,6 +160,9 @@ class StorageBackend(Protocol):
         exclude_id: int | None = None,
     ) -> list[Any]: ...
     def get_booking(self, booking_id: int) -> Any | None: ...
+    def get_booking_with_agreements(
+        self, booking_id: int
+    ) -> tuple[Any | None, list[AgreementRecord]]: ...
     def create_booking(
         self,
         *,
@@ -383,6 +386,14 @@ class SqlStore:
             .filter(Booking.id == booking_id)
             .first()
         )
+
+    def get_booking_with_agreements(
+        self, booking_id: int
+    ) -> tuple[Booking | None, list[Agreement]]:
+        booking = self.get_booking(booking_id)
+        if booking is None:
+            return None, []
+        return booking, self.list_agreements(booking_id)
 
     def create_booking(
         self,
@@ -891,6 +902,32 @@ class FirestoreStore:
         ]
         payments.sort(key=lambda p: (p.paid_on, p.id), reverse=True)
         return self._to_booking(doc, payments)
+
+    def get_booking_with_agreements(
+        self, booking_id: int
+    ) -> tuple[BookingRecord | None, list[AgreementRecord]]:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            doc_fut = pool.submit(self.client.get_doc, "bookings", booking_id)
+            pay_fut = pool.submit(self.client.list_docs, "payments")
+            agr_fut = pool.submit(self.client.list_docs, "agreements")
+            doc = doc_fut.result()
+            if doc is None:
+                return None, []
+            pay_docs = pay_fut.result()
+            agr_docs = agr_fut.result()
+        payments = [
+            self._to_payment(p)
+            for p in pay_docs
+            if int(p["booking_id"]) == booking_id
+        ]
+        payments.sort(key=lambda p: (p.paid_on, p.id), reverse=True)
+        agreements = [
+            self._to_agreement(a)
+            for a in agr_docs
+            if int(a["booking_id"]) == booking_id
+        ]
+        agreements.sort(key=lambda a: a.version, reverse=True)
+        return self._to_booking(doc, payments), agreements
 
     def create_booking(
         self,

@@ -285,6 +285,10 @@ class AgreementResponse(BaseModel):
     created_at: datetime
 
 
+class BookingFullDetailResponse(BookingDetailResponse):
+    agreements: list[AgreementResponse] = []
+
+
 class GoogleBackupStatusResponse(BaseModel):
     has_client_creds: bool
     connected: bool
