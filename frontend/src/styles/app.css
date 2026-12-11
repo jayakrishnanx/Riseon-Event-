@@ -433,6 +433,7 @@ a {
 /* Inputs & Buttons */
 .field {
   margin-bottom: 14px;
+  min-width: 0;
 }
 
 .field-label {
@@ -450,7 +451,10 @@ a {
 .input,
 .textarea,
 .select {
+  display: block;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 48px;
   padding: 11px 14px;
   font-size: 16px;
@@ -460,6 +464,19 @@ a {
   border-radius: 14px;
   outline: none;
   transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+input[type="date"].input,
+input[type="time"].input {
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+  line-height: 24px;
+}
+
+input[type="date"].input::-webkit-date-and-time-value,
+input[type="time"].input::-webkit-date-and-time-value {
+  text-align: left;
 }
 
 .input:focus,
@@ -493,8 +510,16 @@ a {
 
 .two-col {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+}
+
+.two-col > * {
+  min-width: 0;
+}
+
+.two-col input[type="time"].input {
+  padding: 11px 10px;
 }
 
 .btn {
@@ -1096,6 +1121,8 @@ a {
   position: relative;
   flex: 1;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .date-input-wrap input[type="date"] {
