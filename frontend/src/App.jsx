@@ -18,13 +18,19 @@ function AppRoutes() {
   const { token } = useAuth();
 
   if (!token) {
-    return <LoginPage />;
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
   }
 
   return (
     <div className="app-shell">
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/login" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/bookings" element={<BookingListPage />} />
         <Route path="/bookings/new" element={<BookingFormPage />} />
