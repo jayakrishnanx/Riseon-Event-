@@ -1,10 +1,12 @@
 import base64
+import io
 import json
 from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 import httpx
+from openpyxl import load_workbook
 
 from app.auth import hash_password
 from app.config import Settings, get_settings
@@ -266,14 +268,15 @@ def test_full_end_to_end_firebase_firestore_api_and_drive_backup(
             assert q_res.json()["quotation_no"] == "QT-0001"
             q_id = q_res.json()["id"]
 
-            # 6. Manual JSON backup export from Firestore
+            # 6. Manual Excel (.xlsx) backup export from Firestore
             snap_res = client.get("/api/backup", headers=headers)
             assert snap_res.status_code == 200
-            snap_json = json.loads(snap_res.content.decode("utf-8"))
-            assert len(snap_json["bookings"]) == 1
-            assert len(snap_json["payments"]) == 1
-            assert len(snap_json["agreements"]) == 1
-            assert len(snap_json["quotations"]) == 1
+            wb = load_workbook(io.BytesIO(snap_res.content))
+            assert wb.sheetnames == ["Bookings", "Payments", "Quotations", "Agreements"]
+            assert wb["Bookings"]["A2"].value == "BK-0001"
+            assert wb["Payments"]["D2"].value == 10000.0
+            assert wb["Quotations"]["A2"].value == "QT-0001"
+            assert wb["Agreements"]["A2"].value == "BK-0001"
 
             # 7. Delete booking -> cascades payments & agreements, unlinks quotation
             del_res = client.delete(f"/api/bookings/{booking['id']}", headers=headers)

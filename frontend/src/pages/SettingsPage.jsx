@@ -85,7 +85,11 @@ export function SettingsPage() {
     setMessage("");
     try {
       const blob = await api.downloadBackupBlob();
-      const ext = blob.type?.includes("json") ? "json" : "db";
+      const ext = blob.type?.includes("spreadsheetml")
+        ? "xlsx"
+        : blob.type?.includes("json")
+          ? "json"
+          : "db";
       triggerBlobDownload(blob, `riseon_backup_${getTodayISO()}.${ext}`);
       setMessage("Database backup downloaded.");
     } catch (err) {

@@ -1,11 +1,16 @@
-import json
+import io
 from pathlib import Path
 from fastapi.testclient import TestClient
 import httpx
+from openpyxl import load_workbook
 
 from app.config import Settings
 from app.database import normalize_database_url
-from app.services.gdrive_backup import create_database_snapshot, get_or_create_backup_config
+from app.services.gdrive_backup import (
+    EXCEL_MIME_TYPE,
+    create_database_snapshot,
+    get_or_create_backup_config,
+)
 
 
 def test_normalize_postgres_and_vercel_settings(monkeypatch):
@@ -86,15 +91,16 @@ def test_ephemeral_pdf_rebuild_after_disk_wipe(
     assert q_pdf.status_code == 200
     assert q_pdf.content.startswith(b"%PDF")
 
-    # Test JSON snapshot generation when using external DB (no sqlite file).
+    # Test Excel (.xlsx) snapshot generation when using external DB (no sqlite file).
     pg_like = Settings(database_url="postgresql+psycopg://user:pass@localhost/db")
     snap_bytes, snap_name, media_type = create_database_snapshot(db_session, pg_like)
-    assert snap_name.endswith(".json")
-    assert media_type == "application/json"
-    parsed = json.loads(snap_bytes.decode("utf-8"))
-    assert len(parsed["bookings"]) >= 1
-    assert len(parsed["agreements"]) >= 1
-    assert len(parsed["quotations"]) >= 1
+    assert snap_name.startswith("Riseon Backup - ") and snap_name.endswith(".xlsx")
+    assert media_type == EXCEL_MIME_TYPE
+    wb = load_workbook(io.BytesIO(snap_bytes))
+    assert wb.sheetnames == ["Bookings", "Payments", "Quotations", "Agreements"]
+    assert wb["Bookings"].max_row >= 2
+    assert wb["Quotations"].max_row >= 2
+    assert wb["Agreements"].max_row >= 2
 
 
 def test_serverless_synchronous_gdrive_backup(

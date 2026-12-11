@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
+import io
 import json
 import logging
 from pathlib import Path
@@ -11,6 +12,9 @@ from urllib.parse import urlencode
 import uuid
 import httpx
 import jwt
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
@@ -19,6 +23,8 @@ from app.services.storage import FirestoreStore, SqlStore, StorageBackend, as_st
 
 logger = logging.getLogger(__name__)
 _backup_lock = threading.Lock()
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+EXCEL_MIME_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -86,34 +92,249 @@ def create_sqlite_snapshot_bytes(db_file: Path) -> bytes:
         tmp_path.unlink(missing_ok=True)
 
 
-def create_json_snapshot_bytes(db_or_store: Session | StorageBackend) -> bytes:
-    """Export all bookings, payments, agreements, and quotations as UTF-8 JSON."""
+def format_backup_timestamp_ist(dt: datetime | None = None) -> str:
+    """Format timestamp in IST like '12 Dec 2026, 12.21 am' for Drive filenames."""
+    current = dt or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    local_dt = current.astimezone(IST_TZ)
+    date_part = local_dt.strftime("%d %b %Y")
+    hour_12 = local_dt.strftime("%I").lstrip("0") or "12"
+    minute = local_dt.strftime("%M")
+    ampm = local_dt.strftime("%p").lower()
+    return f"{date_part}, {hour_12}.{minute} {ampm}"
+
+
+def _write_excel_sheet(
+    ws, headers: list[str], rows: list[list], currency_cols: set[int] | None = None
+) -> None:
+    currency_cols = currency_cols or set()
+    header_fill = PatternFill(start_color="1D2A3A", end_color="1D2A3A", fill_type="solid")
+    header_font = Font(color="FFFFFF", bold=True, size=11)
+    header_align = Alignment(horizontal="left", vertical="center")
+
+    ws.append(headers)
+    ws.freeze_panes = "A2"
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = header_align
+
+    for row_values in rows:
+        ws.append(row_values)
+
+    for row_idx in range(2, len(rows) + 2):
+        for col_idx in currency_cols:
+            cell = ws.cell(row=row_idx, column=col_idx)
+            if isinstance(cell.value, (int, float)):
+                cell.number_format = "#,##0.00"
+
+    for col_idx, header in enumerate(headers, start=1):
+        max_len = len(str(header))
+        for row_idx in range(2, len(rows) + 2):
+            val = ws.cell(row=row_idx, column=col_idx).value
+            if val is not None:
+                first_line = str(val).splitlines()[0] if str(val) else ""
+                max_len = max(max_len, len(first_line))
+        ws.column_dimensions[get_column_letter(col_idx)].width = min(max(max_len + 4, 12), 46)
+
+
+def create_excel_snapshot_bytes(db_or_store: Session | StorageBackend) -> bytes:
+    """Export bookings, payments, quotations, and agreements as an .xlsx workbook."""
     payload = as_store(db_or_store).export_snapshot_dict()
-    return json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+    bookings = payload.get("bookings", [])
+    payments = payload.get("payments", [])
+    agreements = payload.get("agreements", [])
+    quotations = payload.get("quotations", [])
+
+    booking_by_id = {b["id"]: b for b in bookings}
+    paid_by_booking: dict[int, float] = {}
+    for p in payments:
+        bid = p["booking_id"]
+        paid_by_booking[bid] = round(paid_by_booking.get(bid, 0.0) + float(p["amount"]), 2)
+
+    wb = Workbook()
+
+    # Sheet 1: Bookings
+    ws_bookings = wb.active
+    ws_bookings.title = "Bookings"
+    booking_rows = []
+    for b in bookings:
+        total = float(b["total_amount"])
+        paid = paid_by_booking.get(b["id"], 0.0)
+        balance = round(total - paid, 2)
+        booking_rows.append(
+            [
+                b["booking_no"],
+                b["customer_name"],
+                b["phone"],
+                b["event_date"],
+                b["start_time"][:5],
+                b["end_time"][:5],
+                b["location"],
+                b["services"],
+                total,
+                paid,
+                balance,
+                b["status"],
+                b.get("light_sound_team_name") or "",
+                b.get("dj_artist_name") or "",
+                b.get("workers_names") or "",
+                b.get("notes") or "",
+                b.get("created_at") or "",
+            ]
+        )
+    _write_excel_sheet(
+        ws_bookings,
+        [
+            "Booking No",
+            "Customer Name",
+            "Phone",
+            "Event Date",
+            "Start Time",
+            "End Time",
+            "Location",
+            "Services",
+            "Total Amount (₹)",
+            "Paid Amount (₹)",
+            "Balance (₹)",
+            "Status",
+            "Light & Sound Team",
+            "DJ Artist",
+            "Workers",
+            "Notes",
+            "Created At",
+        ],
+        booking_rows,
+        currency_cols={9, 10, 11},
+    )
+
+    # Sheet 2: Payments
+    ws_payments = wb.create_sheet("Payments")
+    payment_rows = []
+    for p in payments:
+        bk = booking_by_id.get(p["booking_id"], {})
+        payment_rows.append(
+            [
+                p["id"],
+                bk.get("booking_no", f"#{p['booking_id']}"),
+                bk.get("customer_name", ""),
+                float(p["amount"]),
+                p["method"],
+                p["paid_on"],
+                p.get("note") or "",
+            ]
+        )
+    _write_excel_sheet(
+        ws_payments,
+        ["Payment ID", "Booking No", "Customer Name", "Amount (₹)", "Method", "Paid On", "Note"],
+        payment_rows,
+        currency_cols={4},
+    )
+
+    # Sheet 3: Quotations
+    ws_quotations = wb.create_sheet("Quotations")
+    quotation_rows = []
+    for q in quotations:
+        bk = booking_by_id.get(q.get("booking_id"), {}) if q.get("booking_id") else {}
+        sec_summary = " | ".join(
+            f"{sec.get('title', '')}: {', '.join(sec.get('items', []))}"
+            for sec in (q.get("sections") or [])
+        )
+        quotation_rows.append(
+            [
+                q["quotation_no"],
+                q["to_name"],
+                q["from_name"],
+                q["total_label"],
+                float(q["total_amount"]),
+                sec_summary,
+                q.get("note") or "",
+                bk.get("booking_no", ""),
+                q.get("created_at") or "",
+            ]
+        )
+    _write_excel_sheet(
+        ws_quotations,
+        [
+            "Quotation No",
+            "To",
+            "From",
+            "Total Label",
+            "Total Amount (₹)",
+            "Sections & Items",
+            "Note",
+            "Linked Booking",
+            "Created At",
+        ],
+        quotation_rows,
+        currency_cols={5},
+    )
+
+    # Sheet 4: Agreements
+    ws_agreements = wb.create_sheet("Agreements")
+    agreement_rows = []
+    for a in agreements:
+        bk = booking_by_id.get(a["booking_id"], {})
+        fd = a.get("form_data") or {}
+        agreement_rows.append(
+            [
+                bk.get("booking_no", fd.get("booking_no", "")),
+                bk.get("customer_name", fd.get("client_name", "")),
+                f"v{a['version']}",
+                fd.get("duration", ""),
+                float(fd.get("total_amount", 0) or 0),
+                float(fd.get("advance_paid", 0) or 0),
+                float(fd.get("remaining_balance", 0) or 0),
+                fd.get("travel_note", ""),
+                a.get("created_at") or "",
+            ]
+        )
+    _write_excel_sheet(
+        ws_agreements,
+        [
+            "Booking No",
+            "Customer Name",
+            "Version",
+            "Duration",
+            "Total Amount (₹)",
+            "Advance Paid (₹)",
+            "Remaining Balance (₹)",
+            "Travel Note",
+            "Created At",
+        ],
+        agreement_rows,
+        currency_cols={5, 6, 7},
+    )
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
 
 
 def create_database_snapshot(
     db_or_store: Session | StorageBackend, settings: Settings
 ) -> tuple[bytes, str, str]:
-    """Return (snapshot_bytes, filename, media_type) for SQLite, Postgres, or Firebase."""
+    """Return (snapshot_bytes, filename, media_type) for SQLite or Excel (Firebase/Postgres)."""
     store = as_store(db_or_store)
     if isinstance(store, SqlStore):
         store.db.commit()
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    label = format_backup_timestamp_ist()
     if not settings.firebase_enabled:
         db_file = settings.sqlite_db_file
         if db_file is not None and db_file.exists():
             return (
                 create_sqlite_snapshot_bytes(db_file),
-                f"riseon_backup_{timestamp}.db",
+                f"Riseon Backup - {label}.db",
                 "application/octet-stream",
             )
         if db_file is not None:
             raise RuntimeError("SQLite database file not found.")
     return (
-        create_json_snapshot_bytes(store),
-        f"riseon_backup_{timestamp}.json",
-        "application/json",
+        create_excel_snapshot_bytes(store),
+        f"Riseon Backup - {label}.xlsx",
+        EXCEL_MIME_TYPE,
     )
 
 
