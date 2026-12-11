@@ -952,10 +952,16 @@ a {
 }
 
 .date-pill.active {
-  background: linear-gradient(160deg, #746cff, #564df0);
-  color: #ffffff;
-  border-color: transparent;
-  box-shadow: 0 10px 20px rgba(99, 91, 255, 0.3);
+  background: var(--indigo-soft);
+  color: var(--indigo-dark);
+  border-color: rgba(99, 91, 255, 0.45);
+  box-shadow: none;
+}
+
+.date-pill.past {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 .cal-header {
@@ -989,27 +995,33 @@ a {
 }
 
 .cal-day {
-  min-height: 52px;
-  border: 1px solid transparent;
-  border-radius: 18px;
+  min-height: 44px;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
   background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  padding: 5px 2px;
+  justify-content: center;
+  padding: 4px 2px;
   cursor: pointer;
   color: var(--text);
 }
 
 .cal-day.today {
-  border-color: var(--indigo);
+  border-color: rgba(99, 91, 255, 0.35);
 }
 
 .cal-day.selected {
-  background: linear-gradient(160deg, #746cff, #564df0);
-  color: #ffffff;
-  box-shadow: 0 8px 16px rgba(99, 91, 255, 0.28);
+  background: var(--indigo-soft);
+  color: var(--indigo-dark);
+  border-color: rgba(99, 91, 255, 0.45);
+}
+
+.cal-day.past {
+  color: var(--text-muted);
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .cal-day-num {
@@ -1033,8 +1045,8 @@ a {
 }
 
 .cal-day.selected .cal-dot {
-  background: #ffffff;
-  color: var(--indigo);
+  background: var(--indigo);
+  color: #ffffff;
 }
 
 /* Agreement Editor */

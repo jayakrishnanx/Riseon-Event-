@@ -78,11 +78,14 @@ export function CalendarPage() {
     return arr;
   }, [month]);
 
-  // Quick 7-day strip around selected date for Screen 2 aesthetic
+  // Quick 7-day strip starting from today (or around selected future date)
   const stripDays = useMemo(() => {
-    const base = new Date(`${selectedDate}T00:00:00`);
+    const startISO = selectedDate < todayISO ? todayISO : selectedDate;
+    const base = new Date(`${startISO}T00:00:00`);
+    const offsetStart = startISO === todayISO ? 0 : -1;
+    const offsetEnd = startISO === todayISO ? 6 : 5;
     const list = [];
-    for (let offset = -2; offset <= 4; offset += 1) {
+    for (let offset = offsetStart; offset <= offsetEnd; offset += 1) {
       const d = new Date(base);
       d.setDate(base.getDate() + offset);
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
@@ -96,7 +99,7 @@ export function CalendarPage() {
       });
     }
     return list;
-  }, [selectedDate]);
+  }, [selectedDate, todayISO]);
 
   const selectedBookings = useMemo(() => {
     if (!calData) return [];
@@ -105,8 +108,13 @@ export function CalendarPage() {
 
   const goMonth = (nextMonth) => {
     setMonth(nextMonth);
+    const currentMonth = getCurrentMonthYYYYMM();
+    if (nextMonth < currentMonth) {
+      return;
+    }
     if (!selectedDate.startsWith(nextMonth)) {
-      setSelectedDate(`${nextMonth}-01`);
+      const firstOfMonth = `${nextMonth}-01`;
+      setSelectedDate(firstOfMonth < todayISO ? todayISO : firstOfMonth);
     }
   };
 
@@ -119,14 +127,19 @@ export function CalendarPage() {
       <main className="page-body">
         <div className="date-strip">
           {stripDays.map((d) => {
+            const isPast = d.iso < todayISO;
             const active = d.iso === selectedDate;
             const marker = calData?.marked_dates?.[d.iso];
             return (
               <button
                 key={d.iso}
                 type="button"
-                className={`date-pill ${active ? "active" : ""}`}
+                disabled={isPast}
+                className={`date-pill ${active ? "active" : ""} ${
+                  isPast ? "past" : ""
+                }`}
                 onClick={() => {
+                  if (isPast) return;
                   setSelectedDate(d.iso);
                   if (!d.iso.startsWith(month)) {
                     setMonth(d.iso.slice(0, 7));
@@ -225,6 +238,7 @@ export function CalendarPage() {
                     return <div key={`empty-${idx}`} className="cal-day" />;
                   }
                   const marker = calData?.marked_dates?.[cell.iso];
+                  const isPast = cell.iso < todayISO;
                   const isSelected = selectedDate === cell.iso;
                   const isToday = todayISO === cell.iso;
                   const hasActive = marker?.statuses?.some(
@@ -235,10 +249,13 @@ export function CalendarPage() {
                     <button
                       key={cell.iso}
                       type="button"
+                      disabled={isPast}
                       className={`cal-day ${isToday ? "today" : ""} ${
                         isSelected ? "selected" : ""
-                      }`}
-                      onClick={() => setSelectedDate(cell.iso)}
+                      } ${isPast ? "past" : ""}`}
+                      onClick={() => {
+                        if (!isPast) setSelectedDate(cell.iso);
+                      }}
                     >
                       <span className="cal-day-num">{cell.day}</span>
                       {marker ? (
