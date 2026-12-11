@@ -1069,3 +1069,13 @@ a {
   border-color: var(--red);
   color: var(--red);
 }
+
+.desktop-only-card {
+  display: block;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .desktop-only-card {
+    display: none;
+  }
+}

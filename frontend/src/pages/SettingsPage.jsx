@@ -76,13 +76,21 @@ export function SettingsPage() {
     void loadGoogleStatus();
   }, [loadGoogleStatus, searchParams, setSearchParams]);
 
+  const isMobilePhone =
+    typeof window !== "undefined" &&
+    (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+      navigator.userAgent
+    ) ||
+      window.matchMedia("(max-width: 768px)").matches);
+
   const handleDownloadBackup = async () => {
     setDownloading(true);
     setError("");
     setMessage("");
     try {
       const blob = await api.downloadBackupBlob();
-      triggerBlobDownload(blob, `riseon_backup_${getTodayISO()}.db`);
+      const ext = blob.type?.includes("json") ? "json" : "db";
+      triggerBlobDownload(blob, `riseon_backup_${getTodayISO()}.${ext}`);
       setMessage("Database backup downloaded.");
     } catch (err) {
       setError(err.message || "Could not download backup.");
@@ -369,10 +377,18 @@ export function SettingsPage() {
             {gdrive ? (
               <span
                 className={`badge ${
-                  gdrive.connected ? "badge-Completed" : "badge-Cancelled"
+                  gdrive.connected
+                    ? "badge-Completed"
+                    : gdrive.drive_folder_id
+                      ? "badge-Confirmed"
+                      : "badge-Cancelled"
                 }`}
               >
-                {gdrive.connected ? "Connected" : "Not Connected"}
+                {gdrive.connected
+                  ? "Connected"
+                  : gdrive.drive_folder_id
+                    ? "Sign-In Needed"
+                    : "Not Connected"}
               </span>
             ) : null}
           </div>
@@ -414,6 +430,17 @@ export function SettingsPage() {
                     ? "Update Folder Link"
                     : "Save Folder Link"}
                 </button>
+                {!gdrive.connected && gdrive.drive_folder_id ? (
+                  <div
+                    className="helper-msg"
+                    style={{ marginTop: 8, color: "var(--indigo-dark)", fontWeight: 600 }}
+                  >
+                    ✓ Folder link saved.{" "}
+                    {gdrive.has_client_creds
+                      ? 'Now tap "Connect Google Drive Account" below to sign in and enable uploads.'
+                      : "Next, complete the Google OAuth setup below and sign in to enable uploads."}
+                  </div>
+                ) : null}
               </form>
 
               {!gdrive.has_client_creds ? (
@@ -422,8 +449,8 @@ export function SettingsPage() {
                     <strong>One-Time Server Setup Needed:</strong> To upload to
                     that Drive folder automatically, the server admin needs{" "}
                     <code>GOOGLE_CLIENT_ID</code> and{" "}
-                    <code>GOOGLE_CLIENT_SECRET</code> in{" "}
-                    <code>backend/.env</code> (or Render env vars).
+                    <code>GOOGLE_CLIENT_SECRET</code> in Vercel environment
+                    variables (or <code>backend/.env</code>).
                   </div>
                   <button
                     type="button"
@@ -672,23 +699,25 @@ export function SettingsPage() {
           ) : null}
         </div>
 
-        <div className="card">
-          <h2 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
-            Manual Database Download
-          </h2>
-          <p style={{ margin: "0 0 12px", color: "var(--text-sec)" }}>
-            Download a local copy of your SQLite database file directly to this
-            device.
-          </p>
-          <button
-            type="button"
-            className="btn btn-outline"
-            disabled={downloading}
-            onClick={() => void handleDownloadBackup()}
-          >
-            {downloading ? "Preparing Backup..." : "Download Database File (.db)"}
-          </button>
-        </div>
+        {!isMobilePhone ? (
+          <div className="card desktop-only-card">
+            <h2 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
+              Manual Database Download
+            </h2>
+            <p style={{ margin: "0 0 12px", color: "var(--text-sec)" }}>
+              Download a snapshot copy of your database directly to this
+              computer.
+            </p>
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={downloading}
+              onClick={() => void handleDownloadBackup()}
+            >
+              {downloading ? "Preparing Backup..." : "Download Database Backup"}
+            </button>
+          </div>
+        ) : null}
 
         <div className="card">
           <h2 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
