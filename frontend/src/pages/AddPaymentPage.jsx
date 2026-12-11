@@ -1,42 +1,71 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api } from "../api/client";
+import {
+  api,
+  getCachedData,
+  patchBookingInCache,
+  setCachedData,
+} from "../api/client";
 import { DateInput } from "../components/DateInput";
 import { formatINR, getTodayISO, isValidISODate } from "../utils/format";
 
 const METHODS = ["Cash", "UPI", "Bank"];
 
+function findCachedBookingForPayment(id) {
+  const full = getCachedData(`booking:${id}`);
+  if (full) return full;
+  const numId = Number(id);
+  const list = getCachedData("bookings:||");
+  if (Array.isArray(list)) {
+    const match = list.find((item) => item.id === numId);
+    if (match) return match;
+  }
+  const dash = getCachedData("dashboard");
+  if (Array.isArray(dash?.upcoming_bookings)) {
+    const match = dash.upcoming_bookings.find((item) => item.id === numId);
+    if (match) return match;
+  }
+  return null;
+}
+
 export function AddPaymentPage() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const [booking, setBooking] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const initialBooking = findCachedBookingForPayment(id);
+  const [booking, setBooking] = useState(initialBooking);
+  const [loading, setLoading] = useState(!initialBooking);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [errors, setErrors] = useState({});
 
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(
+    initialBooking && initialBooking.balance > 0
+      ? String(initialBooking.balance)
+      : ""
+  );
   const [method, setMethod] = useState("Cash");
   const [paidOn, setPaidOn] = useState(getTodayISO());
   const [note, setNote] = useState("");
 
   useEffect(() => {
     (async () => {
-      setLoading(true);
+      if (!initialBooking) setLoading(true);
       setError("");
       try {
         const b = await api.getBooking(id);
         setBooking(b);
+        setCachedData(`booking:${id}`, b);
         if (b.balance > 0) {
-          setAmount(String(b.balance));
+          setAmount((prev) => prev || String(b.balance));
         }
       } catch (err) {
-        setError(err.message || "Failed to load booking.");
+        if (!initialBooking) setError(err.message || "Failed to load booking.");
       } finally {
         setLoading(false);
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const validate = () => {
@@ -58,12 +87,25 @@ export function AddPaymentPage() {
     setSaving(true);
     setError("");
     try {
-      await api.addPayment(id, {
+      const added = await api.addPayment(id, {
         amount: Number(amount),
         method,
         paid_on: paidOn,
         note: note.trim() || null,
       });
+      if (booking) {
+        const nextPaid = Math.round((Number(booking.paid_amount || 0) + Number(added.amount)) * 100) / 100;
+        const nextBal = Math.round(Math.max(Number(booking.total_amount) - nextPaid, 0) * 100) / 100;
+        const nextPayments = Array.isArray(booking.payments)
+          ? [added, ...booking.payments]
+          : [added];
+        patchBookingInCache({
+          ...booking,
+          paid_amount: nextPaid,
+          balance: nextBal,
+          payments: nextPayments,
+        });
+      }
       navigate(`/bookings/${id}`, { replace: true });
     } catch (err) {
       setError(err.message || "Could not save payment.");

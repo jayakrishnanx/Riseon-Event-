@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api/client";
+import { api, patchBookingInCache } from "../api/client";
 import { formatDate, formatINR, formatTime } from "../utils/format";
 
 function getInitials(name) {
@@ -27,16 +27,25 @@ export function BookingCard({ booking, onBookingUpdated }) {
   const markCompleted = async () => {
     if (completing) return;
     setCompleting(true);
+    const optimistic = { ...booking, status: "Completed" };
+    patchBookingInCache(optimistic);
+    setOffsetX(0);
+    if (onBookingUpdated) {
+      onBookingUpdated(optimistic, true);
+    }
     try {
       const updated = await api.updateBooking(booking.id, {
         status: "Completed",
       });
-      setOffsetX(0);
+      patchBookingInCache(updated);
       if (onBookingUpdated) {
-        onBookingUpdated(updated);
+        onBookingUpdated(updated, false);
       }
     } catch {
-      setOffsetX(0);
+      patchBookingInCache(booking);
+      if (onBookingUpdated) {
+        onBookingUpdated(booking, false);
+      }
     } finally {
       setCompleting(false);
     }

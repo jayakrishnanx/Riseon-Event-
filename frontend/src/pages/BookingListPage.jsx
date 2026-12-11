@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, getCachedData, setCachedData } from "../api/client";
+import { api, getCachedAge, getCachedData, setCachedData } from "../api/client";
 import { BookingCard } from "../components/BookingCard";
 import { DateInput } from "../components/DateInput";
 
@@ -11,45 +11,59 @@ export function BookingListPage() {
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const cacheKey = `bookings:${search}|${dateFilter}|${statusFilter}`;
-  const [bookings, setBookings] = useState(() => getCachedData("bookings:||") || []);
+  const [allBookings, setAllBookings] = useState(
+    () => getCachedData("bookings:||") || []
+  );
   const [loading, setLoading] = useState(() => !getCachedData("bookings:||"));
   const [error, setError] = useState("");
 
-  const loadBookings = useCallback(async () => {
-    const cached = getCachedData(cacheKey);
+  const loadBookings = useCallback(async (force = false) => {
+    const cached = getCachedData("bookings:||");
     if (cached) {
-      setBookings(cached);
+      setAllBookings(cached);
       setLoading(false);
+      if (!force && getCachedAge("bookings:||") < 10000) {
+        return;
+      }
     } else {
       setLoading(true);
     }
     setError("");
     try {
-      const data = await api.listBookings({
-        q: search,
-        date: dateFilter,
-        status: statusFilter,
-      });
-      setBookings(data);
-      setCachedData(cacheKey, data);
+      const data = await api.listBookings();
+      setAllBookings(data);
+      setCachedData("bookings:||", data);
     } catch (err) {
       if (!cached) setError(err.message || "Failed to load bookings.");
     } finally {
       setLoading(false);
     }
-  }, [cacheKey, search, dateFilter, statusFilter]);
+  }, []);
 
   useEffect(() => {
-    if (!search) {
-      void loadBookings();
-      return undefined;
+    void loadBookings();
+  }, [loadBookings]);
+
+  const bookings = useMemo(() => {
+    let list = allBookings;
+    const needle = search.trim().toLowerCase();
+    if (needle) {
+      list = list.filter(
+        (b) =>
+          (b.customer_name || "").toLowerCase().includes(needle) ||
+          (b.phone || "").toLowerCase().includes(needle) ||
+          (b.booking_no || "").toLowerCase().includes(needle) ||
+          (b.location || "").toLowerCase().includes(needle)
+      );
     }
-    const timer = setTimeout(() => {
-      void loadBookings();
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [loadBookings, search]);
+    if (dateFilter) {
+      list = list.filter((b) => b.event_date === dateFilter);
+    }
+    if (statusFilter) {
+      list = list.filter((b) => b.status === statusFilter);
+    }
+    return list;
+  }, [allBookings, dateFilter, search, statusFilter]);
 
   return (
     <div>
@@ -149,7 +163,15 @@ export function BookingListPage() {
             <BookingCard
               key={b.id}
               booking={b}
-              onBookingUpdated={() => void loadBookings()}
+              onBookingUpdated={(updated) => {
+                if (updated) {
+                  setAllBookings((prev) =>
+                    prev.map((item) =>
+                      item.id === updated.id ? { ...item, ...updated } : item
+                    )
+                  );
+                }
+              }}
             />
           ))
         )}

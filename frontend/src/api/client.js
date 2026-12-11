@@ -63,14 +63,38 @@ export function saveAuth(token, username) {
   writeCookie(USERNAME_KEY, username, COOKIE_MAX_AGE);
 }
 
+const CACHE_STORAGE_KEY = "riseon_read_cache_v2";
+
+function loadPersistedCacheMap() {
+  try {
+    const raw = localStorage.getItem(CACHE_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedCacheMap(mapObj) {
+  try {
+    localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(mapObj));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export function clearReadCache() {
   READ_CACHE.clear();
   READ_CACHE_TS.clear();
   try {
+    localStorage.removeItem(CACHE_STORAGE_KEY);
     sessionStorage.removeItem("riseon_read_cache_v1");
   } catch {
     // ignore
   }
+}
+
+export function markReadCacheStale() {
+  READ_CACHE_TS.clear();
 }
 
 export function getCachedAge(key) {
@@ -80,17 +104,10 @@ export function getCachedAge(key) {
 
 export function getCachedData(key) {
   if (READ_CACHE.has(key)) return READ_CACHE.get(key);
-  try {
-    const raw = sessionStorage.getItem("riseon_read_cache_v1");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && key in parsed) {
-        READ_CACHE.set(key, parsed[key]);
-        return parsed[key];
-      }
-    }
-  } catch {
-    // ignore
+  const parsed = loadPersistedCacheMap();
+  if (parsed && key in parsed) {
+    READ_CACHE.set(key, parsed[key]);
+    return parsed[key];
   }
   return null;
 }
@@ -98,14 +115,75 @@ export function getCachedData(key) {
 export function setCachedData(key, value) {
   READ_CACHE.set(key, value);
   READ_CACHE_TS.set(key, Date.now());
-  try {
-    const raw = sessionStorage.getItem("riseon_read_cache_v1");
-    const existing = raw ? JSON.parse(raw) : {};
-    existing[key] = value;
-    sessionStorage.setItem("riseon_read_cache_v1", JSON.stringify(existing));
-  } catch {
-    // ignore
+  const existing = loadPersistedCacheMap();
+  existing[key] = value;
+  savePersistedCacheMap(existing);
+}
+
+export function patchBookingInCache(booking) {
+  if (!booking || !booking.id) return;
+  const bookingId = booking.id;
+  setCachedData(`booking:${bookingId}`, booking);
+
+  const list = getCachedData("bookings:||");
+  if (Array.isArray(list)) {
+    const idx = list.findIndex((item) => item.id === bookingId);
+    const nextList =
+      idx >= 0
+        ? list.map((item) => (item.id === bookingId ? { ...item, ...booking } : item))
+        : [booking, ...list];
+    nextList.sort((a, b) => {
+      if (a.event_date !== b.event_date) {
+        return a.event_date > b.event_date ? -1 : 1;
+      }
+      if (a.start_time !== b.start_time) {
+        return a.start_time < b.start_time ? -1 : 1;
+      }
+      return b.id - a.id;
+    });
+    const existing = loadPersistedCacheMap();
+    READ_CACHE.set("bookings:||", nextList);
+    existing["bookings:||"] = nextList;
+    savePersistedCacheMap(existing);
   }
+
+  const dash = getCachedData("dashboard");
+  if (dash && Array.isArray(dash.upcoming_bookings)) {
+    const nextUpcoming = dash.upcoming_bookings
+      .map((item) => (item.id === bookingId ? { ...item, ...booking } : item))
+      .filter((item) => item.status !== "Cancelled" && item.status !== "Completed");
+    const nextDash = { ...dash, upcoming_bookings: nextUpcoming };
+    READ_CACHE.set("dashboard", nextDash);
+    const existing = loadPersistedCacheMap();
+    existing.dashboard = nextDash;
+    savePersistedCacheMap(existing);
+  }
+}
+
+export function removeBookingFromCache(bookingId) {
+  const numId = Number(bookingId);
+  READ_CACHE.delete(`booking:${numId}`);
+  READ_CACHE_TS.delete(`booking:${numId}`);
+  const existing = loadPersistedCacheMap();
+  delete existing[`booking:${numId}`];
+
+  const list = getCachedData("bookings:||");
+  if (Array.isArray(list)) {
+    const nextList = list.filter((item) => item.id !== numId);
+    READ_CACHE.set("bookings:||", nextList);
+    existing["bookings:||"] = nextList;
+  }
+
+  const dash = getCachedData("dashboard");
+  if (dash && Array.isArray(dash.upcoming_bookings)) {
+    const nextDash = {
+      ...dash,
+      upcoming_bookings: dash.upcoming_bookings.filter((item) => item.id !== numId),
+    };
+    READ_CACHE.set("dashboard", nextDash);
+    existing.dashboard = nextDash;
+  }
+  savePersistedCacheMap(existing);
 }
 
 export function clearAuth() {
@@ -171,7 +249,7 @@ async function request(path, options = {}, skipUnauthorized = false) {
   }
 
   if (res.ok && method !== "GET" && !skipUnauthorized) {
-    clearReadCache();
+    markReadCacheStale();
   }
 
   if (res.status === 204) return null;

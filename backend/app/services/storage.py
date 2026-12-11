@@ -159,7 +159,11 @@ class StorageBackend(Protocol):
         end_time: time,
         exclude_id: int | None = None,
     ) -> list[Any]: ...
+    def booking_exists(self, booking_id: int) -> bool: ...
     def get_booking(self, booking_id: int) -> Any | None: ...
+    def booking_exists(self, booking_id: int) -> bool:
+        return self.db.query(Booking.id).filter(Booking.id == booking_id).first() is not None
+
     def get_booking_with_agreements(
         self, booking_id: int
     ) -> tuple[Any | None, list[AgreementRecord]]: ...
@@ -387,6 +391,9 @@ class SqlStore:
             .first()
         )
 
+    def booking_exists(self, booking_id: int) -> bool:
+        return self.db.query(Booking.id).filter(Booking.id == booking_id).first() is not None
+
     def get_booking_with_agreements(
         self, booking_id: int
     ) -> tuple[Booking | None, list[Agreement]]:
@@ -443,6 +450,10 @@ class SqlStore:
         booking = self.get_booking(booking_id)
         if booking is None:
             return None
+        new_start = updates.get("start_time", booking.start_time)
+        new_end = updates.get("end_time", booking.end_time)
+        if new_end <= new_start:
+            raise ValueError("End time must be after start time")
         for field_name, value in updates.items():
             setattr(booking, field_name, value)
         self.db.commit()
@@ -626,9 +637,9 @@ class SqlStore:
 
 _OWNER_CACHE_LOCK = threading.Lock()
 _OWNER_CACHE: dict[tuple[str, str], tuple[OwnerRecord, float]] = {}
-_OWNER_CACHE_TTL_SECONDS = 300.0
+_OWNER_CACHE_TTL_SECONDS = 1800.0
 _BACKUP_CFG_CACHE: dict[str, tuple[BackupConfigRecord, float]] = {}
-_BACKUP_CFG_TTL_SECONDS = 60.0
+_BACKUP_CFG_TTL_SECONDS = 300.0
 
 
 class FirestoreStore:
@@ -887,6 +898,9 @@ class FirestoreStore:
         results.sort(key=lambda b: (b.start_time, b.id))
         return results
 
+    def booking_exists(self, booking_id: int) -> bool:
+        return self.client.get_doc("bookings", booking_id) is not None
+
     def get_booking(self, booking_id: int) -> BookingRecord | None:
         with ThreadPoolExecutor(max_workers=2) as pool:
             doc_fut = pool.submit(self.client.get_doc, "bookings", booking_id)
@@ -902,6 +916,9 @@ class FirestoreStore:
         ]
         payments.sort(key=lambda p: (p.paid_on, p.id), reverse=True)
         return self._to_booking(doc, payments)
+
+    def booking_exists(self, booking_id: int) -> bool:
+        return self.db.query(Booking.id).filter(Booking.id == booking_id).first() is not None
 
     def get_booking_with_agreements(
         self, booking_id: int
@@ -1003,32 +1020,66 @@ class FirestoreStore:
     def update_booking(
         self, booking_id: int, updates: dict[str, Any]
     ) -> BookingRecord | None:
-        doc = self.client.get_doc("bookings", booking_id)
-        if doc is None:
-            return None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            doc_fut = pool.submit(self.client.get_doc, "bookings", booking_id)
+            pay_fut = pool.submit(self.client.list_docs, "payments")
+            doc = doc_fut.result()
+            if doc is None:
+                return None
+            pay_docs = pay_fut.result()
+
+        current = self._to_booking(doc, [])
+        new_start = updates.get("start_time", current.start_time)
+        new_end = updates.get("end_time", current.end_time)
+        if new_end <= new_start:
+            raise ValueError("End time must be after start time")
+
         for key, value in updates.items():
             if isinstance(value, (date, time, datetime)):
                 doc[key] = value.isoformat()
             else:
                 doc[key] = value
         self.client.set_doc("bookings", booking_id, doc)
-        return self.get_booking(booking_id)
+
+        payments = [
+            self._to_payment(p)
+            for p in pay_docs
+            if int(p["booking_id"]) == booking_id
+        ]
+        payments.sort(key=lambda p: (p.paid_on, p.id), reverse=True)
+        return self._to_booking(doc, payments)
 
     def delete_booking(self, booking_id: int) -> bool:
-        doc = self.client.get_doc("bookings", booking_id)
-        if doc is None:
-            return False
-        for p in self.client.list_docs("payments"):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            doc_fut = pool.submit(self.client.get_doc, "bookings", booking_id)
+            pay_fut = pool.submit(self.client.list_docs, "payments")
+            agr_fut = pool.submit(self.client.list_docs, "agreements")
+            quo_fut = pool.submit(self.client.list_docs, "quotations")
+            doc = doc_fut.result()
+            if doc is None:
+                return False
+            pay_docs = pay_fut.result()
+            agr_docs = agr_fut.result()
+            quo_docs = quo_fut.result()
+
+        tasks: list[tuple[Callable[..., Any], tuple[Any, ...]]] = [
+            (self.client.delete_doc, ("bookings", booking_id))
+        ]
+        for p in pay_docs:
             if int(p["booking_id"]) == booking_id:
-                self.client.delete_doc("payments", p["id"])
-        for a in self.client.list_docs("agreements"):
+                tasks.append((self.client.delete_doc, ("payments", p["id"])))
+        for a in agr_docs:
             if int(a["booking_id"]) == booking_id:
-                self.client.delete_doc("agreements", a["id"])
-        for q in self.client.list_docs("quotations"):
+                tasks.append((self.client.delete_doc, ("agreements", a["id"])))
+        for q in quo_docs:
             if q.get("booking_id") == booking_id:
                 q["booking_id"] = None
-                self.client.set_doc("quotations", q["id"], q)
-        self.client.delete_doc("bookings", booking_id)
+                tasks.append((self.client.set_doc, ("quotations", q["id"], q)))
+
+        with ThreadPoolExecutor(max_workers=min(8, len(tasks))) as pool:
+            futs = [pool.submit(fn, *args) for fn, args in tasks]
+            for fut in futs:
+                fut.result()
         return True
 
     def add_payment(

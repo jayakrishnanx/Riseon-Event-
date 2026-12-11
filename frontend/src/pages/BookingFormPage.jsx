@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api, getCachedAge, getCachedData, setCachedData } from "../api/client";
+import {
+  api,
+  getCachedAge,
+  getCachedData,
+  patchBookingInCache,
+  setCachedData,
+} from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { DateInput } from "../components/DateInput";
 import {
@@ -150,7 +156,7 @@ export function BookingFormPage() {
           workers_names: workersNames.trim() || null,
           notes: notes.trim() || null,
         });
-        setCachedData(`booking:${updated.id}`, updated);
+        patchBookingInCache(updated);
         navigate(`/bookings/${id}`, { replace: true, state: { booking: updated } });
       } else {
         const adv = Number(advanceAmount || "0");
@@ -173,7 +179,7 @@ export function BookingFormPage() {
           advance_paid_on: getTodayISO(),
           advance_note: "Advance payment",
         });
-        setCachedData(`booking:${created.id}`, created);
+        patchBookingInCache(created);
         navigate(`/bookings/${created.id}`, {
           replace: true,
           state: { booking: created, isNew: true },

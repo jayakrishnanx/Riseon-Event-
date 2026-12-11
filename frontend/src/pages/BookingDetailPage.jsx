@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { api, getCachedAge, getCachedData, setCachedData } from "../api/client";
+import {
+  api,
+  getCachedAge,
+  getCachedData,
+  patchBookingInCache,
+  removeBookingFromCache,
+  setCachedData,
+} from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { formatDate, formatINR, formatTime } from "../utils/format";
 import { shareOrDownloadPdf, triggerBlobDownload } from "../utils/pdfShare";
@@ -97,9 +104,10 @@ export function BookingDetailPage() {
           status: "Cancelled",
         });
         setBooking(updated);
-        setCachedData(`booking:${id}`, updated);
+        patchBookingInCache(updated);
       } else if (action === "delete") {
         await api.deleteBooking(booking.id);
+        removeBookingFromCache(booking.id);
         navigate("/bookings", { replace: true });
       } else if (action?.type === "delete_payment") {
         await api.deletePayment(action.payment.id);

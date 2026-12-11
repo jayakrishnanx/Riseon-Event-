@@ -152,16 +152,7 @@ def update_booking(
     store: StorageBackend = Depends(get_store),
     _owner=Depends(get_current_owner),
 ) -> BookingDetailResponse:
-    booking = _get_booking_or_404(store, booking_id)
     raw_updates = payload.model_dump(exclude_unset=True)
-
-    new_start = raw_updates.get("start_time", booking.start_time)
-    new_end = raw_updates.get("end_time", booking.end_time)
-    if new_end <= new_start:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="End time must be after start time",
-        )
 
     cleaned_updates = {}
     for field, value in raw_updates.items():
@@ -172,7 +163,18 @@ def update_booking(
         else:
             cleaned_updates[field] = value
 
-    booking = store.update_booking(booking_id, cleaned_updates)
+    try:
+        booking = store.update_booking(booking_id, cleaned_updates)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    if booking is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Booking not found",
+        )
     summary = serialize_booking_summary(booking)
     return BookingDetailResponse(
         **summary.model_dump(),
@@ -186,8 +188,11 @@ def delete_booking(
     store: StorageBackend = Depends(get_store),
     _owner=Depends(get_current_owner),
 ) -> None:
-    _get_booking_or_404(store, booking_id)
-    store.delete_booking(booking_id)
+    if not store.delete_booking(booking_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Booking not found",
+        )
 
 
 @router.get("/bookings/{booking_id}/payments", response_model=list[PaymentResponse])
@@ -211,9 +216,13 @@ def add_booking_payment(
     store: StorageBackend = Depends(get_store),
     _owner=Depends(get_current_owner),
 ) -> PaymentResponse:
-    booking = _get_booking_or_404(store, booking_id)
+    if not store.booking_exists(booking_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Booking not found",
+        )
     payment = store.add_payment(
-        booking.id,
+        booking_id,
         amount=round(payload.amount, 2),
         method=payload.method.value,
         paid_on=payload.paid_on,

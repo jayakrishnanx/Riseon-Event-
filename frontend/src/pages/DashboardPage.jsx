@@ -212,7 +212,29 @@ export function DashboardPage() {
                 <BookingCard
                   key={b.id}
                   booking={b}
-                  onBookingUpdated={() => void loadDashboard()}
+                  onBookingUpdated={(updated, isOptimistic) => {
+                    if (updated) {
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              upcoming_bookings: prev.upcoming_bookings
+                                .map((item) =>
+                                  item.id === updated.id
+                                    ? { ...item, ...updated }
+                                    : item
+                                )
+                                .filter(
+                                  (item) =>
+                                    item.status !== "Cancelled" &&
+                                    item.status !== "Completed"
+                                ),
+                            }
+                          : prev
+                      );
+                    }
+                    if (!isOptimistic) void loadDashboard(true);
+                  }}
                 />
               ))
             )}

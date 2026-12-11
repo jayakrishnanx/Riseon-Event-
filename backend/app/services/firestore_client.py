@@ -15,7 +15,7 @@ _TOKEN_CACHE: dict[tuple[str, str], tuple[str, float]] = {}
 
 _COLL_LOCK = threading.Lock()
 _COLL_CACHE: dict[tuple[str, str, str], tuple[dict[str, dict[str, Any]], float]] = {}
-_COLL_CACHE_TTL_SECONDS = 20.0
+_COLL_CACHE_TTL_SECONDS = 120.0
 
 _ORIGINAL_HTTPX_CLIENT = httpx.Client
 _CLIENT_LOCK = threading.Lock()
