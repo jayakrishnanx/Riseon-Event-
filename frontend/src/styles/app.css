@@ -192,24 +192,17 @@ a {
   color: var(--text-sec);
 }
 
-/* Horizontal Gradient Stat Carousel */
+/* Gradient Stat Grid (2x2) */
 .hero-cards-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  overflow-x: auto;
-  padding: 2px 2px 12px;
-  margin: 0 -2px 10px;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-}
-
-.hero-cards-row::-webkit-scrollbar {
-  display: none;
+  margin-bottom: 18px;
 }
 
 .gradient-card {
-  flex: 0 0 154px;
-  min-height: 174px;
+  min-width: 0;
+  min-height: 148px;
   border-radius: 24px;
   padding: 16px;
   color: #ffffff;
@@ -218,7 +211,6 @@ a {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  scroll-snap-align: start;
   cursor: pointer;
 }
 
