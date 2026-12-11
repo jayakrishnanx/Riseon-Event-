@@ -2,13 +2,12 @@ from calendar import monthrange
 from datetime import date
 import re
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session, selectinload
 
 from app.auth import get_current_owner
-from app.database import get_db
-from app.models import Booking, BookingStatus, Owner
+from app.models import BookingStatus
 from app.schemas import CalendarDateMarker, CalendarResponse
 from app.services.bookings import serialize_booking_summary
+from app.services.storage import StorageBackend, get_store
 
 
 router = APIRouter(prefix="/api/calendar", tags=["Calendar"])
@@ -19,8 +18,8 @@ MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 @router.get("", response_model=CalendarResponse)
 def get_month_calendar(
     month: str = Query(..., description="Month in YYYY-MM format"),
-    db: Session = Depends(get_db),
-    _owner: Owner = Depends(get_current_owner),
+    store: StorageBackend = Depends(get_store),
+    _owner=Depends(get_current_owner),
 ) -> CalendarResponse:
     if not MONTH_RE.match(month):
         raise HTTPException(
@@ -35,13 +34,7 @@ def get_month_calendar(
     start_date = date(year, month_num, 1)
     end_date = date(year, month_num, last_day)
 
-    bookings = (
-        db.query(Booking)
-        .options(selectinload(Booking.payments))
-        .filter(Booking.event_date >= start_date, Booking.event_date <= end_date)
-        .order_by(Booking.event_date.asc(), Booking.start_time.asc(), Booking.id.asc())
-        .all()
-    )
+    bookings = store.list_bookings_in_date_range(start_date, end_date)
 
     marked_dates: dict[str, CalendarDateMarker] = {}
     for booking in bookings:

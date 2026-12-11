@@ -1,22 +1,19 @@
 from pathlib import Path
-import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
-from sqlalchemy.orm import Session
 
 from app.auth import get_current_owner
 from app.config import Settings, get_settings
-from app.database import get_db
-from app.models import Booking, Owner, Quotation
 from app.schemas import QuotationFormRequest, QuotationResponse
 from app.services.gdrive_backup import schedule_backup_after_change
 from app.services.quotation_pdf import render_quotation_pdf_bytes
+from app.services.storage import StorageBackend, get_store
 
 
 router = APIRouter(prefix="/api/quotations", tags=["Quotations"])
 
 
-def _serialize_quotation(q: Quotation) -> QuotationResponse:
+def _serialize_quotation(q) -> QuotationResponse:
     return QuotationResponse(
         id=q.id,
         quotation_no=q.quotation_no,
@@ -32,8 +29,8 @@ def _serialize_quotation(q: Quotation) -> QuotationResponse:
     )
 
 
-def _get_quotation_or_404(db: Session, quotation_id: int) -> Quotation:
-    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+def _get_quotation_or_404(store: StorageBackend, quotation_id: int):
+    q = store.get_quotation(quotation_id)
     if q is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -58,16 +55,10 @@ def _render_quotation(payload: QuotationFormRequest, settings: Settings) -> byte
 @router.get("", response_model=list[QuotationResponse])
 def list_quotations(
     q: str | None = Query(default=None),
-    db: Session = Depends(get_db),
-    _owner: Owner = Depends(get_current_owner),
+    store: StorageBackend = Depends(get_store),
+    _owner=Depends(get_current_owner),
 ) -> list[QuotationResponse]:
-    query = db.query(Quotation)
-    if q and q.strip():
-        pattern = f"%{q.strip()}%"
-        query = query.filter(
-            (Quotation.to_name.ilike(pattern)) | (Quotation.quotation_no.ilike(pattern))
-        )
-    items = query.order_by(Quotation.id.desc()).all()
+    items = store.list_quotations(q=q)
     return [_serialize_quotation(item) for item in items]
 
 
@@ -75,7 +66,7 @@ def list_quotations(
 def preview_quotation_pdf(
     payload: QuotationFormRequest,
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ):
     pdf_bytes = _render_quotation(payload, settings)
     return Response(
@@ -89,12 +80,12 @@ def preview_quotation_pdf(
 def create_quotation(
     payload: QuotationFormRequest,
     background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ) -> QuotationResponse:
     if payload.booking_id is not None:
-        booking = db.query(Booking).filter(Booking.id == payload.booking_id).first()
+        booking = store.get_booking(payload.booking_id)
         if booking is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -102,8 +93,18 @@ def create_quotation(
             )
 
     pdf_bytes = _render_quotation(payload, settings)
-    quotation = Quotation(
-        quotation_no=f"TMP-{uuid.uuid4().hex[:12]}",
+    output_dir = settings.resolved_agreements_dir / "quotations"
+
+    def _resolve_pdf_path(quotation_no: str) -> str:
+        output_path = output_dir / f"{quotation_no}.pdf"
+        try:
+            output_dir.mkdir(parents=True, exist_ok=True)
+            output_path.write_bytes(pdf_bytes)
+        except OSError:
+            pass
+        return str(output_path)
+
+    quotation = store.create_quotation(
         booking_id=payload.booking_id,
         to_name=payload.to_name,
         from_name=payload.from_name,
@@ -112,33 +113,19 @@ def create_quotation(
         total_amount=round(float(payload.total_amount), 2),
         note=payload.note,
         pdf_path="TEMP",
+        resolve_pdf_path=_resolve_pdf_path,
     )
-    db.add(quotation)
-    db.flush()
-
-    quotation.quotation_no = f"QT-{quotation.id:04d}"
-    output_dir = settings.resolved_agreements_dir / "quotations"
-    output_path = output_dir / f"{quotation.quotation_no}.pdf"
-    try:
-        output_dir.mkdir(parents=True, exist_ok=True)
-        output_path.write_bytes(pdf_bytes)
-    except OSError:
-        pass
-    quotation.pdf_path = str(output_path)
-
-    db.commit()
-    db.refresh(quotation)
-    schedule_backup_after_change(background_tasks, db, settings)
+    schedule_backup_after_change(background_tasks, store, settings)
     return _serialize_quotation(quotation)
 
 
 @router.get("/{quotation_id}", response_model=QuotationResponse)
 def get_quotation(
     quotation_id: int,
-    db: Session = Depends(get_db),
-    _owner: Owner = Depends(get_current_owner),
+    store: StorageBackend = Depends(get_store),
+    _owner=Depends(get_current_owner),
 ) -> QuotationResponse:
-    return _serialize_quotation(_get_quotation_or_404(db, quotation_id))
+    return _serialize_quotation(_get_quotation_or_404(store, quotation_id))
 
 
 @router.put("/{quotation_id}", response_model=QuotationResponse)
@@ -146,11 +133,11 @@ def update_quotation(
     quotation_id: int,
     payload: QuotationFormRequest,
     background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ) -> QuotationResponse:
-    quotation = _get_quotation_or_404(db, quotation_id)
+    quotation = _get_quotation_or_404(store, quotation_id)
     pdf_bytes = _render_quotation(payload, settings)
 
     output_dir = settings.resolved_agreements_dir / "quotations"
@@ -161,18 +148,20 @@ def update_quotation(
     except OSError:
         pass
 
-    quotation.booking_id = payload.booking_id
-    quotation.to_name = payload.to_name
-    quotation.from_name = payload.from_name
-    quotation.sections = [s.model_dump() for s in payload.sections]
-    quotation.total_label = payload.total_label
-    quotation.total_amount = round(float(payload.total_amount), 2)
-    quotation.note = payload.note
-    quotation.pdf_path = str(output_path)
-
-    db.commit()
-    db.refresh(quotation)
-    schedule_backup_after_change(background_tasks, db, settings)
+    quotation = store.update_quotation(
+        quotation_id,
+        {
+            "booking_id": payload.booking_id,
+            "to_name": payload.to_name,
+            "from_name": payload.from_name,
+            "sections": [s.model_dump() for s in payload.sections],
+            "total_label": payload.total_label,
+            "total_amount": round(float(payload.total_amount), 2),
+            "note": payload.note,
+            "pdf_path": str(output_path),
+        },
+    )
+    schedule_backup_after_change(background_tasks, store, settings)
     return _serialize_quotation(quotation)
 
 
@@ -180,26 +169,28 @@ def update_quotation(
 def delete_quotation(
     quotation_id: int,
     background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ) -> None:
-    quotation = _get_quotation_or_404(db, quotation_id)
-    pdf_path = Path(quotation.pdf_path)
-    db.delete(quotation)
-    db.commit()
-    pdf_path.unlink(missing_ok=True)
-    schedule_backup_after_change(background_tasks, db, settings)
+    quotation = store.delete_quotation(quotation_id)
+    if quotation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Quotation not found",
+        )
+    Path(quotation.pdf_path).unlink(missing_ok=True)
+    schedule_backup_after_change(background_tasks, store, settings)
 
 
 @router.get("/{quotation_id}/pdf")
 def download_quotation_pdf(
     quotation_id: int,
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ):
-    quotation = _get_quotation_or_404(db, quotation_id)
+    quotation = _get_quotation_or_404(store, quotation_id)
     filename = f"{quotation.quotation_no}_{quotation.to_name.replace(' ', '_')}.pdf"
     pdf_path = Path(quotation.pdf_path)
     if pdf_path.exists():

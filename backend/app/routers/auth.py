@@ -1,5 +1,4 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
 
 from app.auth import (
     create_access_token,
@@ -8,14 +7,13 @@ from app.auth import (
     verify_password,
 )
 from app.config import Settings, get_settings
-from app.database import get_db
-from app.models import Owner
 from app.schemas import (
     LoginRequest,
     OwnerResponse,
     TokenResponse,
     UpdateCredentialsRequest,
 )
+from app.services.storage import StorageBackend, get_store
 
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
@@ -24,10 +22,10 @@ router = APIRouter(prefix="/api/auth", tags=["Auth"])
 @router.post("/login", response_model=TokenResponse)
 def login(
     payload: LoginRequest,
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
 ) -> TokenResponse:
-    owner = db.query(Owner).filter(Owner.username == payload.username.strip()).first()
+    owner = store.get_owner_by_username(payload.username.strip())
     if owner is None or not verify_password(payload.password, owner.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -43,15 +41,15 @@ def login(
 
 
 @router.get("/me", response_model=OwnerResponse)
-def get_me(owner: Owner = Depends(get_current_owner)) -> OwnerResponse:
+def get_me(owner=Depends(get_current_owner)) -> OwnerResponse:
     return OwnerResponse(id=owner.id, username=owner.username)
 
 
 @router.put("/credentials", response_model=TokenResponse)
 def update_credentials(
     payload: UpdateCredentialsRequest,
-    owner: Owner = Depends(get_current_owner),
-    db: Session = Depends(get_db),
+    owner=Depends(get_current_owner),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
 ) -> TokenResponse:
     """Allow the owner to change their login username and/or password."""
@@ -67,13 +65,11 @@ def update_credentials(
             detail="Provide a new username or a new password",
         )
 
-    if payload.new_username:
-        owner.username = payload.new_username
-    if payload.new_password:
-        owner.password_hash = hash_password(payload.new_password)
-
-    db.commit()
-    db.refresh(owner)
+    owner = store.update_owner(
+        owner.id,
+        username=payload.new_username or None,
+        password_hash=hash_password(payload.new_password) if payload.new_password else None,
+    )
 
     token, expires_in = create_access_token(owner.username, settings)
     return TokenResponse(

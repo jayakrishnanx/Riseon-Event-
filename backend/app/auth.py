@@ -6,8 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.database import get_db
-from app.models import Owner
+from app.services.storage import StorageBackend, as_store, get_store
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -33,25 +32,20 @@ def create_access_token(subject: str, settings: Settings) -> tuple[str, int]:
     return token, expires_seconds
 
 
-def ensure_owner_account(db: Session, settings: Settings) -> Owner:
+def ensure_owner_account(db_or_store: Session | StorageBackend, settings: Settings):
     """Create the single owner account from .env on first startup if none exists yet."""
-    owner = db.query(Owner).first()
-    if owner is None:
-        owner = Owner(
-            username=settings.owner_username,
-            password_hash=hash_password(settings.owner_password),
-        )
-        db.add(owner)
-        db.commit()
-        db.refresh(owner)
-    return owner
+    store = as_store(db_or_store)
+    return store.ensure_owner(
+        settings.owner_username,
+        lambda: hash_password(settings.owner_password),
+    )
 
 
 def get_current_owner(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-) -> Owner:
+):
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -77,7 +71,7 @@ def get_current_owner(
             detail="Invalid or expired token",
         ) from exc
 
-    owner = db.query(Owner).filter(Owner.username == username).first()
+    owner = store.get_owner_by_username(username)
     if owner is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

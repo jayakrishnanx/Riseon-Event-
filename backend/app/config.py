@@ -1,4 +1,6 @@
+import base64
 from functools import lru_cache
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -36,6 +38,14 @@ class Settings(BaseSettings):
     google_backup_interval_hours: int = 24
     google_backup_keep_count: int = 30
 
+    # Google Firebase (Cloud Firestore) storage settings
+    firebase_service_account_json: str = ""
+    firebase_credentials_path: str = ""
+    firebase_project_id: str = ""
+    firebase_client_email: str = ""
+    firebase_private_key: str = ""
+    firebase_database_id: str = "(default)"
+
     model_config = SettingsConfigDict(
         env_file=str(BASE_DIR / ".env"),
         env_file_encoding="utf-8",
@@ -52,6 +62,50 @@ class Settings(BaseSettings):
     @property
     def is_serverless(self) -> bool:
         return bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+
+    @property
+    def firebase_credentials(self) -> dict[str, str] | None:
+        raw_json = self.firebase_service_account_json.strip()
+        if raw_json:
+            if not raw_json.startswith("{"):
+                raw_json = base64.b64decode(raw_json).decode("utf-8")
+            parsed = json.loads(raw_json)
+            if (
+                parsed.get("project_id")
+                and parsed.get("client_email")
+                and parsed.get("private_key")
+            ):
+                return {
+                    "project_id": str(parsed["project_id"]).strip(),
+                    "client_email": str(parsed["client_email"]).strip(),
+                    "private_key": str(parsed["private_key"]).replace("\\n", "\n"),
+                }
+
+        if self.firebase_credentials_path.strip():
+            cred_path = self.resolve_path(self.firebase_credentials_path.strip())
+            if cred_path.exists():
+                parsed = json.loads(cred_path.read_text(encoding="utf-8"))
+                return {
+                    "project_id": str(parsed["project_id"]).strip(),
+                    "client_email": str(parsed["client_email"]).strip(),
+                    "private_key": str(parsed["private_key"]).replace("\\n", "\n"),
+                }
+
+        if (
+            self.firebase_project_id.strip()
+            and self.firebase_client_email.strip()
+            and self.firebase_private_key.strip()
+        ):
+            return {
+                "project_id": self.firebase_project_id.strip(),
+                "client_email": self.firebase_client_email.strip(),
+                "private_key": self.firebase_private_key.replace("\\n", "\n"),
+            }
+        return None
+
+    @property
+    def firebase_enabled(self) -> bool:
+        return self.firebase_credentials is not None
 
     @property
     def cors_origins_list(self) -> list[str]:

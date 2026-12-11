@@ -7,9 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.auth import ensure_owner_account
+from app.auth import ensure_owner_account, hash_password
 from app.config import BASE_DIR, get_settings
 from app.database import Base, SessionLocal, engine, ensure_sqlite_columns
+from app.services.storage import FirestoreStore
 from app.routers import agreements as agreements_router
 from app.routers import auth as auth_router
 from app.routers import backup as backup_router
@@ -34,13 +35,19 @@ def ensure_app_initialized() -> None:
     with _init_lock:
         if _db_initialized:
             return
-        Base.metadata.create_all(bind=engine)
-        ensure_sqlite_columns(engine)
-        db = SessionLocal()
-        try:
-            ensure_owner_account(db, settings)
-        finally:
-            db.close()
+        if settings.firebase_enabled:
+            FirestoreStore(settings).ensure_owner(
+                settings.owner_username,
+                lambda: hash_password(settings.owner_password),
+            )
+        else:
+            Base.metadata.create_all(bind=engine)
+            ensure_sqlite_columns(engine)
+            db = SessionLocal()
+            try:
+                ensure_owner_account(db, settings)
+            finally:
+                db.close()
         _db_initialized = True
 
 

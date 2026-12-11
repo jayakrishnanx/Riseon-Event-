@@ -1,8 +1,9 @@
 from collections.abc import Generator
+from fastapi import Depends
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from app.config import BASE_DIR, get_settings
+from app.config import BASE_DIR, Settings, get_settings
 
 
 class Base(DeclarativeBase):
@@ -55,7 +56,12 @@ SessionLocal = sessionmaker(
 )
 
 
-def get_db() -> Generator[Session, None, None]:
+def get_db(
+    current_settings: Settings = Depends(get_settings),
+) -> Generator[Session | None, None, None]:
+    if current_settings.firebase_enabled:
+        yield None
+        return
     db = SessionLocal()
     try:
         yield db

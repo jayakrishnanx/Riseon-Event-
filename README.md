@@ -114,12 +114,15 @@ cd "c:\Users\jayak\OneDrive\Desktop\Riseon Event"
 
 iPhone Safari requires **HTTPS** to install a PWA on the Home Screen and enable offline caching & Web Share.
 
-### Option 1: Vercel + Free PostgreSQL (Always-On Free Tier)
+### Option 1: Vercel + Google Firebase (Cloud Firestore Free Spark Plan) or Postgres
 This repo includes `vercel.json` (Vercel Services — Vite frontend + FastAPI backend) and `backend/main.py`.
-1. Import this GitHub repo at https://vercel.com/new.
-2. Add a **Neon Postgres** (via Vercel **Storage / Marketplace → Neon**) or paste an external PostgreSQL connection string (Neon / Supabase) as `DATABASE_URL` (or `POSTGRES_URL`). *(Vercel functions have no persistent local disk, so PostgreSQL is required so bookings are never wiped.)*
+1. **Set up Firebase Firestore (Recommended Free Tier):**
+   - Create a project in [Firebase Console](https://console.firebase.google.com/) and enable **Firestore Database** (Production mode).
+   - Go to **Project Settings → Service accounts → Generate new private key** and download the `.json` key file.
+2. Import this GitHub repo at https://vercel.com/new.
 3. Add Environment Variables in Vercel (**Settings → Environment Variables**):
-   - `DATABASE_URL` (or connect Neon so `POSTGRES_URL` is injected automatically)
+   - `FIREBASE_SERVICE_ACCOUNT_JSON` = *(paste the full JSON contents from your Firebase private key file, OR use `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`)*
+   - *(Alternatively, instead of Firebase, connect **Neon Postgres** / set `DATABASE_URL`)*
    - `OWNER_USERNAME=owner`
    - `OWNER_PASSWORD=<your-strong-password>`
    - `JWT_SECRET=<long-random-32+-char-secret>`

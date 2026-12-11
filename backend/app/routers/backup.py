@@ -1,11 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy.orm import Session
 
 from app.auth import get_current_owner
 from app.config import Settings, get_settings
-from app.database import get_db
-from app.models import BackupConfig, Owner
 from app.schemas import (
     GoogleBackupSettingsUpdate,
     GoogleBackupStatusResponse,
@@ -18,18 +15,18 @@ from app.services.gdrive_backup import (
     create_drive_folder_and_select,
     exchange_code_for_tokens,
     extract_drive_folder_id,
-    get_or_create_backup_config,
     list_drive_folders,
     resolve_google_client_creds,
     run_google_drive_backup,
     verify_oauth_state,
 )
+from app.services.storage import StorageBackend, get_store
 
 
 router = APIRouter(prefix="/api/backup", tags=["Backup"])
 
 
-def _serialize_status(cfg: BackupConfig, settings: Settings) -> GoogleBackupStatusResponse:
+def _serialize_status(cfg, settings: Settings) -> GoogleBackupStatusResponse:
     client_id, client_secret = resolve_google_client_creds(cfg, settings)
     return GoogleBackupStatusResponse(
         has_client_creds=bool(client_id and client_secret),
@@ -56,13 +53,13 @@ def _resolve_redirect_uri(request: Request, settings: Settings) -> str:
 
 @router.get("")
 def download_database_backup(
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ):
-    """Create a consistent database snapshot (.db for SQLite, .json for Postgres)."""
+    """Create a consistent database snapshot (.db for SQLite, .json for Postgres/Firebase)."""
     try:
-        snapshot_bytes, filename, media_type = create_database_snapshot(db, settings)
+        snapshot_bytes, filename, media_type = create_database_snapshot(store, settings)
     except RuntimeError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -78,26 +75,26 @@ def download_database_backup(
 
 @router.get("/google/status", response_model=GoogleBackupStatusResponse)
 def get_google_backup_status(
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ) -> GoogleBackupStatusResponse:
-    cfg = get_or_create_backup_config(db, settings)
+    cfg = store.get_or_create_backup_config(settings)
     return _serialize_status(cfg, settings)
 
 
 @router.put("/google/settings", response_model=GoogleBackupStatusResponse)
 def update_google_backup_settings(
     payload: GoogleBackupSettingsUpdate,
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ) -> GoogleBackupStatusResponse:
-    cfg = get_or_create_backup_config(db, settings)
+    updates = {}
     if payload.auto_backup_enabled is not None:
-        cfg.auto_backup_enabled = payload.auto_backup_enabled
+        updates["auto_backup_enabled"] = payload.auto_backup_enabled
     if payload.backup_interval_hours is not None:
-        cfg.backup_interval_hours = payload.backup_interval_hours
+        updates["backup_interval_hours"] = payload.backup_interval_hours
 
     folder_input = (
         payload.drive_folder_link
@@ -112,29 +109,28 @@ def update_google_backup_settings(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=str(exc),
             ) from exc
-        cfg.drive_folder_id = extracted_id
+        updates["drive_folder_id"] = extracted_id
         if payload.drive_folder_name is None:
-            cfg.drive_folder_name = None
+            updates["drive_folder_name"] = None
 
     if payload.drive_folder_name is not None:
-        cfg.drive_folder_name = payload.drive_folder_name.strip() or None
+        updates["drive_folder_name"] = payload.drive_folder_name.strip() or None
     if payload.google_client_id is not None:
-        cfg.google_client_id = payload.google_client_id.strip() or None
+        updates["google_client_id"] = payload.google_client_id.strip() or None
     if payload.google_client_secret is not None:
-        cfg.google_client_secret = payload.google_client_secret.strip() or None
-    db.commit()
-    db.refresh(cfg)
+        updates["google_client_secret"] = payload.google_client_secret.strip() or None
+    cfg = store.update_backup_config(settings, updates)
     return _serialize_status(cfg, settings)
 
 
 @router.post("/google/auth-url")
 def get_google_auth_url(
     request: Request,
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ) -> dict[str, str]:
-    cfg = get_or_create_backup_config(db, settings)
+    cfg = store.get_or_create_backup_config(settings)
     client_id, client_secret = resolve_google_client_creds(cfg, settings)
     if not client_id or not client_secret:
         raise HTTPException(
@@ -150,13 +146,13 @@ def google_oauth_callback(
     code: str | None = Query(default=None),
     state: str | None = Query(default=None),
     error: str | None = Query(default=None),
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
 ):
     if error or not code or not state:
         return RedirectResponse(url="/settings?gdrive=error")
 
-    cfg = get_or_create_backup_config(db, settings)
+    cfg = store.get_or_create_backup_config(settings)
     client_id, client_secret = resolve_google_client_creds(cfg, settings)
     if not client_id or not client_secret:
         return RedirectResponse(url="/settings?gdrive=error")
@@ -172,19 +168,21 @@ def google_oauth_callback(
     except Exception:
         return RedirectResponse(url="/settings?gdrive=error")
 
+    updates: dict = {
+        "google_refresh_token": refresh_token,
+        "last_backup_error": None,
+    }
     # Reset folder when switching to a different Google account so folder belongs to selected Drive
     if email and cfg.google_email and email != cfg.google_email:
-        cfg.drive_folder_id = None
-        cfg.drive_folder_name = None
-
-    cfg.google_refresh_token = refresh_token
+        updates["drive_folder_id"] = None
+        updates["drive_folder_name"] = None
     if email:
-        cfg.google_email = email
-    cfg.last_backup_error = None
-    db.commit()
+        updates["google_email"] = email
+
+    store.update_backup_config(settings, updates)
 
     try:
-        run_google_drive_backup(db, settings)
+        run_google_drive_backup(store, settings)
     except Exception:
         pass
 
@@ -193,12 +191,12 @@ def google_oauth_callback(
 
 @router.get("/google/folders", response_model=list[GoogleDriveFolderResponse])
 def get_google_drive_folders(
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ) -> list[GoogleDriveFolderResponse]:
     try:
-        folders = list_drive_folders(db, settings)
+        folders = list_drive_folders(store, settings)
         return [GoogleDriveFolderResponse(**f) for f in folders]
     except RuntimeError as exc:
         raise HTTPException(
@@ -214,12 +212,12 @@ def get_google_drive_folders(
 @router.post("/google/folders", response_model=GoogleDriveFolderResponse, status_code=status.HTTP_201_CREATED)
 def create_google_drive_folder(
     payload: GoogleDriveFolderCreate,
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ) -> GoogleDriveFolderResponse:
     try:
-        folder = create_drive_folder_and_select(db, settings, payload.name)
+        folder = create_drive_folder_and_select(store, settings, payload.name)
         return GoogleDriveFolderResponse(**folder)
     except RuntimeError as exc:
         raise HTTPException(
@@ -234,12 +232,12 @@ def create_google_drive_folder(
 
 @router.post("/google/now", response_model=GoogleBackupStatusResponse)
 def backup_to_google_now(
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ) -> GoogleBackupStatusResponse:
     try:
-        cfg = run_google_drive_backup(db, settings)
+        cfg = run_google_drive_backup(store, settings)
         return _serialize_status(cfg, settings)
     except RuntimeError as exc:
         raise HTTPException(
@@ -255,15 +253,17 @@ def backup_to_google_now(
 
 @router.post("/google/disconnect", response_model=GoogleBackupStatusResponse)
 def disconnect_google_drive(
-    db: Session = Depends(get_db),
+    store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
-    _owner: Owner = Depends(get_current_owner),
+    _owner=Depends(get_current_owner),
 ) -> GoogleBackupStatusResponse:
-    cfg = get_or_create_backup_config(db, settings)
-    cfg.google_refresh_token = None
-    cfg.google_email = None
-    cfg.drive_folder_id = None
-    cfg.drive_folder_name = None
-    db.commit()
-    db.refresh(cfg)
+    cfg = store.update_backup_config(
+        settings,
+        {
+            "google_refresh_token": None,
+            "google_email": None,
+            "drive_folder_id": None,
+            "drive_folder_name": None,
+        },
+    )
     return _serialize_status(cfg, settings)

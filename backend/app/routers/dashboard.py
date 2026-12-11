@@ -1,13 +1,12 @@
 from calendar import monthrange
 from datetime import date
 from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session, selectinload
 
 from app.auth import get_current_owner
-from app.database import get_db
-from app.models import Booking, BookingStatus, Owner
+from app.models import BookingStatus
 from app.schemas import DashboardResponse
 from app.services.bookings import calculate_paid_and_balance, serialize_booking_summary
+from app.services.storage import StorageBackend, get_store
 
 
 router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
@@ -15,18 +14,14 @@ router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
 
 @router.get("", response_model=DashboardResponse)
 def get_dashboard(
-    db: Session = Depends(get_db),
-    _owner: Owner = Depends(get_current_owner),
+    store: StorageBackend = Depends(get_store),
+    _owner=Depends(get_current_owner),
 ) -> DashboardResponse:
     today = date.today()
     month_start = date(today.year, today.month, 1)
     month_end = date(today.year, today.month, monthrange(today.year, today.month)[1])
 
-    all_bookings = (
-        db.query(Booking)
-        .options(selectinload(Booking.payments))
-        .all()
-    )
+    all_bookings = store.list_all_bookings()
 
     month_count = 0
     month_cancelled = 0
@@ -39,7 +34,7 @@ def get_dashboard(
     overall_paid = 0.0
     overall_balance = 0.0
 
-    upcoming: list[Booking] = []
+    upcoming = []
 
     for b in all_bookings:
         is_this_month = month_start <= b.event_date <= month_end

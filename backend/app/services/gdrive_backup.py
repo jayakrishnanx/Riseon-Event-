@@ -14,7 +14,7 @@ import jwt
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
-from app.models import Agreement, BackupConfig, Booking, Payment, Quotation
+from app.services.storage import FirestoreStore, SqlStore, StorageBackend, as_store
 
 
 logger = logging.getLogger(__name__)
@@ -55,33 +55,13 @@ def extract_drive_folder_id(link_or_id: str | None) -> str | None:
 _debounce_task: asyncio.Task | None = None
 
 
-def get_or_create_backup_config(db: Session, settings: Settings) -> BackupConfig:
-    cfg = db.query(BackupConfig).first()
-    if cfg is None:
-        cfg = BackupConfig(
-            google_refresh_token=settings.google_refresh_token.strip() or None,
-            drive_folder_id=settings.google_drive_folder_id.strip() or None,
-            auto_backup_enabled=True,
-            backup_interval_hours=max(1, settings.google_backup_interval_hours),
-        )
-        db.add(cfg)
-        db.commit()
-        db.refresh(cfg)
-    else:
-        changed = False
-        if not cfg.google_refresh_token and settings.google_refresh_token.strip():
-            cfg.google_refresh_token = settings.google_refresh_token.strip()
-            changed = True
-        if not cfg.drive_folder_id and settings.google_drive_folder_id.strip():
-            cfg.drive_folder_id = settings.google_drive_folder_id.strip()
-            changed = True
-        if changed:
-            db.commit()
-            db.refresh(cfg)
-    return cfg
+def get_or_create_backup_config(
+    db_or_store: Session | StorageBackend, settings: Settings
+):
+    return as_store(db_or_store).get_or_create_backup_config(settings)
 
 
-def resolve_google_client_creds(cfg: BackupConfig, settings: Settings) -> tuple[str, str]:
+def resolve_google_client_creds(cfg, settings: Settings) -> tuple[str, str]:
     """Return (client_id, client_secret) from Settings DB row or .env fallback."""
     client_id = (cfg.google_client_id or settings.google_client_id or "").strip()
     client_secret = (cfg.google_client_secret or settings.google_client_secret or "").strip()
@@ -106,104 +86,32 @@ def create_sqlite_snapshot_bytes(db_file: Path) -> bytes:
         tmp_path.unlink(missing_ok=True)
 
 
-def create_json_snapshot_bytes(db: Session) -> bytes:
+def create_json_snapshot_bytes(db_or_store: Session | StorageBackend) -> bytes:
     """Export all bookings, payments, agreements, and quotations as UTF-8 JSON."""
-    bookings = db.query(Booking).order_by(Booking.id.asc()).all()
-    payments = db.query(Payment).order_by(Payment.id.asc()).all()
-    agreements = db.query(Agreement).order_by(Agreement.id.asc()).all()
-    quotations = db.query(Quotation).order_by(Quotation.id.asc()).all()
-    cfg = db.query(BackupConfig).first()
-
-    payload = {
-        "app": "Riseon Event Planners",
-        "exported_at": datetime.now(timezone.utc).isoformat(),
-        "bookings": [
-            {
-                "id": b.id,
-                "booking_no": b.booking_no,
-                "customer_name": b.customer_name,
-                "phone": b.phone,
-                "event_date": b.event_date.isoformat(),
-                "start_time": b.start_time.isoformat(),
-                "end_time": b.end_time.isoformat(),
-                "location": b.location,
-                "services": b.services,
-                "total_amount": float(b.total_amount),
-                "status": b.status,
-                "light_sound_team_name": b.light_sound_team_name,
-                "dj_artist_name": b.dj_artist_name,
-                "workers_names": b.workers_names,
-                "notes": b.notes,
-                "created_at": b.created_at.isoformat() if b.created_at else None,
-            }
-            for b in bookings
-        ],
-        "payments": [
-            {
-                "id": p.id,
-                "booking_id": p.booking_id,
-                "amount": float(p.amount),
-                "method": p.method,
-                "paid_on": p.paid_on.isoformat(),
-                "note": p.note,
-            }
-            for p in payments
-        ],
-        "agreements": [
-            {
-                "id": a.id,
-                "booking_id": a.booking_id,
-                "version": a.version,
-                "form_data": a.form_data,
-                "created_at": a.created_at.isoformat() if a.created_at else None,
-            }
-            for a in agreements
-        ],
-        "quotations": [
-            {
-                "id": q.id,
-                "quotation_no": q.quotation_no,
-                "booking_id": q.booking_id,
-                "to_name": q.to_name,
-                "from_name": q.from_name,
-                "sections": q.sections,
-                "total_label": q.total_label,
-                "total_amount": float(q.total_amount),
-                "note": q.note,
-                "created_at": q.created_at.isoformat() if q.created_at else None,
-            }
-            for q in quotations
-        ],
-        "backup_settings": (
-            {
-                "google_email": cfg.google_email,
-                "drive_folder_id": cfg.drive_folder_id,
-                "drive_folder_name": cfg.drive_folder_name,
-                "auto_backup_enabled": cfg.auto_backup_enabled,
-                "backup_interval_hours": cfg.backup_interval_hours,
-            }
-            if cfg
-            else None
-        ),
-    }
+    payload = as_store(db_or_store).export_snapshot_dict()
     return json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
 
 
-def create_database_snapshot(db: Session, settings: Settings) -> tuple[bytes, str, str]:
-    """Return (snapshot_bytes, filename, media_type) for SQLite or external DBs."""
-    db.commit()
+def create_database_snapshot(
+    db_or_store: Session | StorageBackend, settings: Settings
+) -> tuple[bytes, str, str]:
+    """Return (snapshot_bytes, filename, media_type) for SQLite, Postgres, or Firebase."""
+    store = as_store(db_or_store)
+    if isinstance(store, SqlStore):
+        store.db.commit()
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    db_file = settings.sqlite_db_file
-    if db_file is not None and db_file.exists():
-        return (
-            create_sqlite_snapshot_bytes(db_file),
-            f"riseon_backup_{timestamp}.db",
-            "application/octet-stream",
-        )
-    if db_file is not None:
-        raise RuntimeError("SQLite database file not found.")
+    if not settings.firebase_enabled:
+        db_file = settings.sqlite_db_file
+        if db_file is not None and db_file.exists():
+            return (
+                create_sqlite_snapshot_bytes(db_file),
+                f"riseon_backup_{timestamp}.db",
+                "application/octet-stream",
+            )
+        if db_file is not None:
+            raise RuntimeError("SQLite database file not found.")
     return (
-        create_json_snapshot_bytes(db),
+        create_json_snapshot_bytes(store),
         f"riseon_backup_{timestamp}.json",
         "application/json",
     )
@@ -440,11 +348,14 @@ def create_drive_folder_and_select(
         )
         created.raise_for_status()
         data = created.json()
-        cfg.drive_folder_id = data["id"]
-        cfg.drive_folder_name = data.get("name", folder_name.strip())
-        db.commit()
-        db.refresh(cfg)
-        return {"id": cfg.drive_folder_id, "name": cfg.drive_folder_name}
+        updated = as_store(db).update_backup_config(
+            settings,
+            {
+                "drive_folder_id": data["id"],
+                "drive_folder_name": data.get("name", folder_name.strip()),
+            },
+        )
+        return {"id": updated.drive_folder_id, "name": updated.drive_folder_name}
     finally:
         if close_client:
             client.close()
@@ -511,19 +422,20 @@ def _prune_old_backups(
 
 
 def run_google_drive_backup(
-    db: Session,
+    db: Session | StorageBackend,
     settings: Settings,
     http_client: httpx.Client | None = None,
-) -> BackupConfig:
-    """Create a consistent SQLite snapshot and upload it to Google Drive."""
-    cfg = get_or_create_backup_config(db, settings)
+):
+    """Create a database snapshot and upload it to Google Drive."""
+    store = as_store(db)
+    cfg = store.get_or_create_backup_config(settings)
     if not cfg.google_refresh_token:
         raise RuntimeError("Google Drive is not connected.")
     client_id, client_secret = resolve_google_client_creds(cfg, settings)
     if not client_id or not client_secret:
         raise RuntimeError("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not configured.")
 
-    snapshot_bytes, filename, mime_type = create_database_snapshot(db, settings)
+    snapshot_bytes, filename, mime_type = create_database_snapshot(store, settings)
 
     close_client = http_client is None
     client = http_client or httpx.Client(timeout=30.0)
@@ -555,21 +467,26 @@ def run_google_drive_backup(
             client=client,
         )
 
-        cfg.drive_folder_id = folder_id
-        cfg.drive_folder_name = folder_name
-        cfg.last_backup_at = datetime.now(timezone.utc)
-        cfg.last_backup_status = "success"
-        cfg.last_backup_file = uploaded.get("name", filename)
-        cfg.last_backup_error = None
-        db.commit()
-        db.refresh(cfg)
-        return cfg
+        return store.update_backup_config(
+            settings,
+            {
+                "drive_folder_id": folder_id,
+                "drive_folder_name": folder_name,
+                "last_backup_at": datetime.now(timezone.utc),
+                "last_backup_status": "success",
+                "last_backup_file": uploaded.get("name", filename),
+                "last_backup_error": None,
+            },
+        )
     except Exception as exc:
-        cfg.last_backup_at = datetime.now(timezone.utc)
-        cfg.last_backup_status = "error"
-        cfg.last_backup_error = str(exc)[:500]
-        db.commit()
-        db.refresh(cfg)
+        store.update_backup_config(
+            settings,
+            {
+                "last_backup_at": datetime.now(timezone.utc),
+                "last_backup_status": "error",
+                "last_backup_error": str(exc)[:500],
+            },
+        )
         raise
     finally:
         if close_client:
@@ -630,13 +547,18 @@ def run_immediate_backup_task(
     http_client: httpx.Client | None = None,
 ) -> bool:
     """Thread-safe immediate Google Drive backup run right after a booking/payment change."""
-    SessionMaker = sessionmaker(
-        bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False
-    )
     with _backup_lock:
-        db = SessionMaker()
+        db = None
         try:
-            cfg = get_or_create_backup_config(db, settings)
+            if settings.firebase_enabled or db_engine is None:
+                store: StorageBackend = FirestoreStore(settings)
+            else:
+                SessionMaker = sessionmaker(
+                    bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False
+                )
+                db = SessionMaker()
+                store = SqlStore(db)
+            cfg = store.get_or_create_backup_config(settings)
             client_id, client_secret = resolve_google_client_creds(cfg, settings)
             if (
                 not cfg.auto_backup_enabled
@@ -645,20 +567,23 @@ def run_immediate_backup_task(
                 or not client_secret
             ):
                 return False
-            run_google_drive_backup(db, settings, http_client=http_client)
+            run_google_drive_backup(store, settings, http_client=http_client)
             return True
         except Exception as exc:
             logger.warning("Automatic Google Drive backup failed: %s", exc)
             return False
         finally:
-            db.close()
+            if db is not None:
+                db.close()
 
 
 def schedule_backup_after_change(
-    background_tasks, db: Session, settings: Settings
+    background_tasks, db_or_store: Session | StorageBackend, settings: Settings
 ) -> None:
     """Run or queue an immediate Google Drive backup after a DB write."""
+    store = as_store(db_or_store)
+    db_engine = store.db.get_bind() if isinstance(store, SqlStore) else None
     if settings.is_serverless:
-        run_immediate_backup_task(db.get_bind(), settings)
+        run_immediate_backup_task(db_engine, settings)
     else:
-        background_tasks.add_task(run_immediate_backup_task, db.get_bind(), settings)
+        background_tasks.add_task(run_immediate_backup_task, db_engine, settings)
