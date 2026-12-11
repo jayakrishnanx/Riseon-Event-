@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
+import { DateInput } from "../components/DateInput";
 import { formatINR, getTodayISO, isValidISODate } from "../utils/format";
 
 const METHODS = ["Cash", "UPI", "Bank"];
@@ -189,9 +190,8 @@ export function AddPaymentPage() {
                 <label className="field-label">
                   Payment Date <span className="field-req">*</span>
                 </label>
-                <input
+                <DateInput
                   className={`input ${errors.paid_on ? "input-error" : ""}`}
-                  type="date"
                   value={paidOn}
                   onChange={(e) => setPaidOn(e.target.value)}
                 />

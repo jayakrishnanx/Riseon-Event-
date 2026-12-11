@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { useAuth } from "../context/AuthContext";
@@ -21,7 +21,6 @@ function formatTimestamp(isoStr) {
 
 export function SettingsPage() {
   const { username, signOut, updateSession } = useAuth();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -326,31 +325,10 @@ export function SettingsPage() {
     }
   };
 
-  const initial = (username || "O").slice(0, 1).toUpperCase();
-
   return (
     <div>
       <header className="top-header">
-        <div className="top-header-left">
-          <button
-            type="button"
-            className="icon-circle-btn"
-            aria-label="Home"
-            onClick={() => navigate("/dashboard")}
-          >
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
-              <circle cx="5" cy="5" r="1.7" />
-              <circle cx="13" cy="5" r="1.7" />
-              <circle cx="5" cy="13" r="1.7" />
-              <circle cx="13" cy="13" r="1.7" />
-            </svg>
-          </button>
-          <h1 className="top-header-title">Settings</h1>
-        </div>
-        <div className="avatar-btn" aria-hidden="true">
-          {initial}
-          <span className="avatar-dot" />
-        </div>
+        <h1 className="top-header-title">Settings</h1>
       </header>
 
       <main className="page-body">

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { DateInput } from "../components/DateInput";
 import {
   formatTime,
   formatTimeInput,
@@ -254,9 +255,8 @@ export function BookingFormPage() {
               <label className="field-label">
                 Event Date <span className="field-req">*</span>
               </label>
-              <input
+              <DateInput
                 className={`input ${errors.event_date ? "input-error" : ""}`}
-                type="date"
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
               />

@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { api, getCachedData, setCachedData } from "../api/client";
 import { BookingCard } from "../components/BookingCard";
-import { useAuth } from "../context/AuthContext";
 import {
   formatDate,
   getCurrentMonthYYYYMM,
@@ -26,8 +24,6 @@ function formatMonthTitle(monthStr) {
 }
 
 export function CalendarPage() {
-  const navigate = useNavigate();
-  const { username } = useAuth();
   const todayISO = getTodayISO();
 
   const [month, setMonth] = useState(getCurrentMonthYYYYMM());
@@ -114,36 +110,10 @@ export function CalendarPage() {
     }
   };
 
-  const initial = (username || "O").slice(0, 1).toUpperCase();
-
   return (
     <div>
       <header className="top-header">
-        <div className="top-header-left">
-          <button
-            type="button"
-            className="icon-circle-btn"
-            aria-label="Home"
-            onClick={() => navigate("/dashboard")}
-          >
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
-              <circle cx="5" cy="5" r="1.7" />
-              <circle cx="13" cy="5" r="1.7" />
-              <circle cx="5" cy="13" r="1.7" />
-              <circle cx="13" cy="13" r="1.7" />
-            </svg>
-          </button>
-          <h1 className="top-header-title">Calendar</h1>
-        </div>
-        <button
-          type="button"
-          className="avatar-btn"
-          aria-label="Settings"
-          onClick={() => navigate("/settings")}
-        >
-          {initial}
-          <span className="avatar-dot" />
-        </button>
+        <h1 className="top-header-title">Calendar</h1>
       </header>
 
       <main className="page-body">

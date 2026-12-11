@@ -1079,3 +1079,35 @@ a {
     display: none;
   }
 }
+
+.date-input-wrap {
+  position: relative;
+  flex: 1;
+  width: 100%;
+}
+
+.date-input-wrap input[type="date"] {
+  min-height: 46px;
+}
+
+.date-input-wrap .input-date-empty {
+  color: transparent;
+}
+
+.date-input-wrap .input-date-empty::-webkit-datetime-edit,
+.date-input-wrap .input-date-empty::-webkit-calendar-picker-indicator {
+  color: transparent;
+  opacity: 0;
+}
+
+.date-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  color: var(--text-muted);
+  font-size: 15px;
+  pointer-events: none;
+}

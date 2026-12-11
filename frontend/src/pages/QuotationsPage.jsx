@@ -2,13 +2,11 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, getCachedData, setCachedData } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { useAuth } from "../context/AuthContext";
 import { formatDate, formatINR } from "../utils/format";
 import { shareOrDownloadPdf, triggerBlobDownload } from "../utils/pdfShare";
 
 export function QuotationsPage() {
   const navigate = useNavigate();
-  const { username } = useAuth();
 
   const [search, setSearch] = useState("");
   const cacheKey = `quotations:${search}`;
@@ -104,30 +102,10 @@ export function QuotationsPage() {
     }
   };
 
-  const initial = (username || "O").slice(0, 1).toUpperCase();
-
   return (
     <div>
       <header className="top-header">
-        <div className="top-header-left">
-          <button
-            type="button"
-            className="back-btn"
-            onClick={() => navigate("/dashboard")}
-          >
-            ← Home
-          </button>
-          <h1 className="top-header-title">Quotations</h1>
-        </div>
-        <button
-          type="button"
-          className="avatar-btn"
-          aria-label="Settings"
-          onClick={() => navigate("/settings")}
-        >
-          {initial}
-          <span className="avatar-dot" />
-        </button>
+        <h1 className="top-header-title">Quotations</h1>
       </header>
 
       <main className="page-body">

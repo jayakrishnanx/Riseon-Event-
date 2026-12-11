@@ -44,37 +44,13 @@ export function DashboardPage() {
   }, [loadDashboard]);
 
   const ownerLabel = username || "Owner";
-  const initial = ownerLabel.slice(0, 1).toUpperCase();
 
   return (
     <div>
-      <header className="top-header">
-        <button
-          type="button"
-          className="icon-circle-btn"
-          aria-label="All bookings"
-          onClick={() => navigate("/bookings")}
-        >
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
-            <circle cx="5" cy="5" r="1.7" />
-            <circle cx="13" cy="5" r="1.7" />
-            <circle cx="5" cy="13" r="1.7" />
-            <circle cx="13" cy="13" r="1.7" />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          className="avatar-btn"
-          aria-label="Settings"
-          onClick={() => navigate("/settings")}
-        >
-          {initial}
-          <span className="avatar-dot" />
-        </button>
-      </header>
-
-      <main className="page-body">
+      <main
+        className="page-body"
+        style={{ paddingTop: "calc(18px + var(--safe-top))" }}
+      >
         <div className="hero-greeting">
           <h1 className="hero-title">{getTimeGreeting()}</h1>
           <div className="hero-name">{ownerLabel}</div>
