@@ -123,10 +123,15 @@ export class ApiError extends Error {
   }
 }
 
-function triggerBackgroundAutoBackup() {
+const DAILY_SYNC_PING_KEY = "riseon_daily_backup_ping_ts";
+
+export function syncDailyBackupIfDue() {
   const token = getStoredToken();
   if (!token) return;
   try {
+    const lastPing = Number(localStorage.getItem(DAILY_SYNC_PING_KEY) || "0");
+    if (Date.now() - lastPing < 30 * 60 * 1000) return;
+    localStorage.setItem(DAILY_SYNC_PING_KEY, String(Date.now()));
     void fetch("/api/backup/google/auto-sync", {
       method: "POST",
       keepalive: true,
@@ -141,15 +146,9 @@ function triggerBackgroundAutoBackup() {
 
 async function request(path, options = {}, skipUnauthorized = false) {
   const method = (options.method || "GET").toUpperCase();
-  const isDataMutation =
-    method !== "GET" &&
-    !path.startsWith("/api/auth/") &&
-    !path.startsWith("/api/backup/") &&
-    !path.endsWith("/preview");
   const token = getStoredToken();
   const headers = {
     "Content-Type": "application/json",
-    ...(isDataMutation ? { "X-Defer-Backup": "1" } : {}),
     ...(options.headers || {}),
   };
   if (token) {
@@ -173,9 +172,6 @@ async function request(path, options = {}, skipUnauthorized = false) {
 
   if (res.ok && method !== "GET" && !skipUnauthorized) {
     clearReadCache();
-    if (isDataMutation) {
-      triggerBackgroundAutoBackup();
-    }
   }
 
   if (res.status === 204) return null;

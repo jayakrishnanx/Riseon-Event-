@@ -18,11 +18,11 @@ from app.services.gdrive_backup import (
     list_drive_folders,
     resolve_drive_folder_name,
     resolve_google_client_creds,
+    run_due_backup_if_needed,
     run_google_drive_backup,
-    run_immediate_backup_task,
     verify_oauth_state,
 )
-from app.services.storage import SqlStore, StorageBackend, get_store
+from app.services.storage import StorageBackend, get_store
 
 
 router = APIRouter(prefix="/api/backup", tags=["Backup"])
@@ -240,8 +240,7 @@ def trigger_auto_backup_sync(
     settings: Settings = Depends(get_settings),
     _owner=Depends(get_current_owner),
 ) -> dict[str, bool]:
-    db_engine = store.db.get_bind() if isinstance(store, SqlStore) else None
-    backed_up = run_immediate_backup_task(db_engine, settings)
+    backed_up = run_due_backup_if_needed(store, settings)
     return {"backed_up": backed_up}
 
 

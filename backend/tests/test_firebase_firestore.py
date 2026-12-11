@@ -196,7 +196,7 @@ def test_full_end_to_end_firebase_firestore_api_and_drive_backup(
             assert login.status_code == 200
             headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
-            # 2. Create booking with advance -> triggers synchronous Vercel Drive JSON backup
+            # 2. Create booking with advance (fast, no blocking Drive upload)
             b_res = client.post(
                 "/api/bookings",
                 json={
@@ -218,6 +218,12 @@ def test_full_end_to_end_firebase_firestore_api_and_drive_backup(
             assert booking["booking_no"] == "BK-0001"
             assert booking["paid_amount"] == 10000.0
             assert booking["balance"] == 30000.0
+            assert not any("/upload/drive/v3/files" in c for c in drive_calls)
+
+            # Daily auto-sync uploads once and skips repeat runs within interval
+            daily_sync = client.post("/api/backup/google/auto-sync", headers=headers)
+            assert daily_sync.status_code == 200
+            assert daily_sync.json() == {"backed_up": True}
             assert any("/upload/drive/v3/files" in c for c in drive_calls)
 
             # 3. Dashboard & Calendar read from Firestore

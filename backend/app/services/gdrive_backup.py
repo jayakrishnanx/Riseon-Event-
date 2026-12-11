@@ -803,33 +803,34 @@ def run_google_drive_backup(
 
 
 def run_due_backup_if_needed(
-    db: Session,
+    db: Session | StorageBackend,
     settings: Settings,
     http_client: httpx.Client | None = None,
 ) -> bool:
     """Run backup if auto-backup is enabled, connected, and interval has elapsed."""
-    cfg = get_or_create_backup_config(db, settings)
-    client_id, client_secret = resolve_google_client_creds(cfg, settings)
-    if (
-        not cfg.auto_backup_enabled
-        or not cfg.google_refresh_token
-        or not client_id
-        or not client_secret
-    ):
-        return False
-
-    now = datetime.now(timezone.utc)
-    if cfg.last_backup_at is not None:
-        last_at = (
-            cfg.last_backup_at.replace(tzinfo=timezone.utc)
-            if cfg.last_backup_at.tzinfo is None
-            else cfg.last_backup_at
-        )
-        if now - last_at < timedelta(hours=max(1, cfg.backup_interval_hours)):
+    with _backup_lock:
+        cfg = get_or_create_backup_config(db, settings)
+        client_id, client_secret = resolve_google_client_creds(cfg, settings)
+        if (
+            not cfg.auto_backup_enabled
+            or not cfg.google_refresh_token
+            or not client_id
+            or not client_secret
+        ):
             return False
 
-    run_google_drive_backup(db, settings, http_client=http_client)
-    return True
+        now = datetime.now(timezone.utc)
+        if cfg.last_backup_at is not None and cfg.last_backup_status == "success":
+            last_at = (
+                cfg.last_backup_at.replace(tzinfo=timezone.utc)
+                if cfg.last_backup_at.tzinfo is None
+                else cfg.last_backup_at
+            )
+            if now - last_at < timedelta(hours=max(1, cfg.backup_interval_hours)):
+                return False
+
+        run_google_drive_backup(db, settings, http_client=http_client)
+        return True
 
 
 async def google_backup_scheduler_loop(session_factory, settings: Settings) -> None:

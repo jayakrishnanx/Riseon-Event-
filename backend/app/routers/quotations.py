@@ -1,11 +1,10 @@
 from pathlib import Path
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
 
 from app.auth import get_current_owner
 from app.config import Settings, get_settings
 from app.schemas import QuotationFormRequest, QuotationResponse
-from app.services.gdrive_backup import schedule_backup_after_change
 from app.services.quotation_pdf import render_quotation_pdf_bytes
 from app.services.storage import StorageBackend, get_store
 
@@ -79,8 +78,6 @@ def preview_quotation_pdf(
 @router.post("", response_model=QuotationResponse, status_code=status.HTTP_201_CREATED)
 def create_quotation(
     payload: QuotationFormRequest,
-    request: Request,
-    background_tasks: BackgroundTasks,
     store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
     _owner=Depends(get_current_owner),
@@ -116,12 +113,6 @@ def create_quotation(
         pdf_path="TEMP",
         resolve_pdf_path=_resolve_pdf_path,
     )
-    schedule_backup_after_change(
-        background_tasks,
-        store,
-        settings,
-        defer=(request.headers.get("x-defer-backup") == "1"),
-    )
     return _serialize_quotation(quotation)
 
 
@@ -138,8 +129,6 @@ def get_quotation(
 def update_quotation(
     quotation_id: int,
     payload: QuotationFormRequest,
-    request: Request,
-    background_tasks: BackgroundTasks,
     store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
     _owner=Depends(get_current_owner),
@@ -168,22 +157,13 @@ def update_quotation(
             "pdf_path": str(output_path),
         },
     )
-    schedule_backup_after_change(
-        background_tasks,
-        store,
-        settings,
-        defer=(request.headers.get("x-defer-backup") == "1"),
-    )
     return _serialize_quotation(quotation)
 
 
 @router.delete("/{quotation_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_quotation(
     quotation_id: int,
-    request: Request,
-    background_tasks: BackgroundTasks,
     store: StorageBackend = Depends(get_store),
-    settings: Settings = Depends(get_settings),
     _owner=Depends(get_current_owner),
 ) -> None:
     quotation = store.delete_quotation(quotation_id)
@@ -193,12 +173,6 @@ def delete_quotation(
             detail="Quotation not found",
         )
     Path(quotation.pdf_path).unlink(missing_ok=True)
-    schedule_backup_after_change(
-        background_tasks,
-        store,
-        settings,
-        defer=(request.headers.get("x-defer-backup") == "1"),
-    )
 
 
 @router.get("/{quotation_id}/pdf")

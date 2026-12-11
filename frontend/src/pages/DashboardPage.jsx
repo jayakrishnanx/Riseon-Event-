@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, getCachedAge, getCachedData, setCachedData } from "../api/client";
+import {
+  api,
+  getCachedAge,
+  getCachedData,
+  setCachedData,
+  syncDailyBackupIfDue,
+} from "../api/client";
 import { BookingCard } from "../components/BookingCard";
 import { useAuth } from "../context/AuthContext";
 import { formatINR } from "../utils/format";
@@ -40,6 +46,7 @@ export function DashboardPage() {
           .then((list) => setCachedData("bookings:||", list))
           .catch(() => {});
       }
+      syncDailyBackupIfDue();
     } catch (err) {
       if (!cached) setError(err.message || "Failed to load dashboard.");
     } finally {

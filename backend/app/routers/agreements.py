@@ -1,6 +1,6 @@
 from datetime import datetime
 from pathlib import Path
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import FileResponse
 
 from app.auth import get_current_owner
@@ -8,7 +8,6 @@ from app.config import Settings, get_settings
 from app.schemas import AgreementFormRequest, AgreementResponse
 from app.services.agreement_pdf import render_agreement_pdf_bytes
 from app.services.bookings import calculate_paid_and_balance
-from app.services.gdrive_backup import schedule_backup_after_change
 from app.services.number_to_words import format_indian_currency
 from app.services.storage import StorageBackend, get_store
 
@@ -158,8 +157,6 @@ def preview_agreement_pdf(
 def save_agreement_version(
     booking_id: int,
     payload: AgreementFormRequest,
-    request: Request,
-    background_tasks: BackgroundTasks,
     store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
     _owner=Depends(get_current_owner),
@@ -198,12 +195,6 @@ def save_agreement_version(
 
     agreement = store.create_agreement(
         booking.id, form_data=stored_form_data, pdf_path=str(output_path)
-    )
-    schedule_backup_after_change(
-        background_tasks,
-        store,
-        settings,
-        defer=(request.headers.get("x-defer-backup") == "1"),
     )
     return _serialize_agreement(agreement)
 

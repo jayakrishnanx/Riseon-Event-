@@ -193,7 +193,7 @@ def test_google_drive_account_chooser_folder_selection_and_scheduler(
     assert disc.json()["connected"] is False
 
 
-def test_booking_create_triggers_immediate_google_drive_backup(
+def test_booking_create_does_not_backup_and_daily_sync_handles_interval(
     client: TestClient,
     auth_headers: dict[str, str],
     db_session,
@@ -208,6 +208,7 @@ def test_booking_create_triggers_immediate_google_drive_backup(
     cfg.google_email = "client.selected@gmail.com"
     cfg.drive_folder_id = "folder_custom"
     cfg.auto_backup_enabled = True
+    cfg.backup_interval_hours = 24
     db_session.commit()
 
     calls: list[dict] = []
@@ -234,11 +235,24 @@ def test_booking_create_triggers_immediate_google_drive_backup(
         headers=auth_headers,
     )
     assert res.status_code == 201
+    assert not any(
+        "/upload/drive/v3/files" in c["url"] and c["method"] == "POST"
+        for c in calls
+    )
 
+    sync1 = client.post("/api/backup/google/auto-sync", headers=auth_headers)
+    assert sync1.status_code == 200
+    assert sync1.json() == {"backed_up": True}
     assert any(
         "/upload/drive/v3/files" in c["url"] and c["method"] == "POST"
         for c in calls
     )
+
+    calls.clear()
+    sync2 = client.post("/api/backup/google/auto-sync", headers=auth_headers)
+    assert sync2.status_code == 200
+    assert sync2.json() == {"backed_up": False}
+    assert calls == []
 
     db_session.expire_all()
     status_res = client.get("/api/backup/google/status", headers=auth_headers)

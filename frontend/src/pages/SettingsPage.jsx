@@ -324,9 +324,8 @@ export function SettingsPage() {
             </div>
 
             <p style={{ margin: "6px 0 12px", color: "var(--text-sec)" }}>
-              Automatically saves a copy of your database to your Google Drive
-              folder (<strong>Riseon Event Backups</strong>) whenever bookings or
-              payments change and on a schedule.
+              Automatically saves a daily copy of your database to your Google
+              Drive folder (<strong>Riseon Event Backups</strong>).
             </p>
 
             {gdriveLoading ? (
@@ -513,7 +512,7 @@ export function SettingsPage() {
                             disabled={gdriveBusy}
                             onClick={() => void handleIntervalChange(hrs)}
                           >
-                            Every {hrs}h
+                            {hrs === 24 ? "Daily (24h)" : `Every ${hrs}h`}
                           </button>
                         ))}
                       </div>
