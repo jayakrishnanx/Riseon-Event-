@@ -7,6 +7,7 @@ from app.auth import (
     verify_password,
 )
 from app.config import Settings, get_settings
+from app.routers.dashboard import build_dashboard_response
 from app.schemas import (
     LoginRequest,
     OwnerResponse,
@@ -25,7 +26,15 @@ def login(
     store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
 ) -> TokenResponse:
-    owner = store.get_owner_by_username(payload.username.strip())
+    username = payload.username.strip()
+    owner = store.get_owner_by_username(username)
+    if owner is None and settings.firebase_enabled:
+        ensured = store.ensure_owner(
+            settings.owner_username,
+            lambda: hash_password(settings.owner_password),
+        )
+        if ensured.username == username:
+            owner = ensured
     if owner is None or not verify_password(payload.password, owner.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -33,10 +42,16 @@ def login(
         )
 
     token, expires_in = create_access_token(owner.username, settings)
+    dashboard = None
+    try:
+        dashboard = build_dashboard_response(store)
+    except Exception:
+        dashboard = None
     return TokenResponse(
         access_token=token,
         expires_in=expires_in,
         username=owner.username,
+        dashboard=dashboard,
     )
 
 

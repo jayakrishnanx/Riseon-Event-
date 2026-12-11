@@ -53,7 +53,8 @@ def ensure_app_initialized() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    ensure_app_initialized()
+    if not (settings.firebase_enabled and settings.is_serverless):
+        ensure_app_initialized()
 
     scheduler_task = None
     if not settings.is_serverless:
@@ -88,7 +89,8 @@ app.add_middleware(
 
 @app.middleware("http")
 async def _ensure_initialized_middleware(request: Request, call_next):
-    ensure_app_initialized()
+    if not (settings.firebase_enabled and settings.is_serverless):
+        ensure_app_initialized()
     return await call_next(request)
 
 app.include_router(auth_router.router)

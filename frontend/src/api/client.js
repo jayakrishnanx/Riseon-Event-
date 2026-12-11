@@ -2,6 +2,7 @@ const TOKEN_KEY = "riseon_jwt_token";
 const USERNAME_KEY = "riseon_owner_username";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 const READ_CACHE = new Map();
+const READ_CACHE_TS = new Map();
 
 let onUnauthorized = null;
 
@@ -64,11 +65,17 @@ export function saveAuth(token, username) {
 
 export function clearReadCache() {
   READ_CACHE.clear();
+  READ_CACHE_TS.clear();
   try {
     sessionStorage.removeItem("riseon_read_cache_v1");
   } catch {
     // ignore
   }
+}
+
+export function getCachedAge(key) {
+  const ts = READ_CACHE_TS.get(key);
+  return ts ? Date.now() - ts : Infinity;
 }
 
 export function getCachedData(key) {
@@ -90,6 +97,7 @@ export function getCachedData(key) {
 
 export function setCachedData(key, value) {
   READ_CACHE.set(key, value);
+  READ_CACHE_TS.set(key, Date.now());
   try {
     const raw = sessionStorage.getItem("riseon_read_cache_v1");
     const existing = raw ? JSON.parse(raw) : {};

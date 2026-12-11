@@ -12,11 +12,8 @@ from app.services.storage import StorageBackend, get_store
 router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
 
 
-@router.get("", response_model=DashboardResponse)
-def get_dashboard(
-    store: StorageBackend = Depends(get_store),
-    _owner=Depends(get_current_owner),
-) -> DashboardResponse:
+def build_dashboard_response(store: StorageBackend) -> DashboardResponse:
+    """Compute monthly and overall booking metrics plus top 5 upcoming events."""
     today = date.today()
     month_start = date(today.year, today.month, 1)
     month_end = date(today.year, today.month, monthrange(today.year, today.month)[1])
@@ -76,3 +73,11 @@ def get_dashboard(
         overall_balance=round(overall_balance, 2),
         upcoming_bookings=[serialize_booking_summary(b) for b in upcoming[:5]],
     )
+
+
+@router.get("", response_model=DashboardResponse)
+def get_dashboard(
+    store: StorageBackend = Depends(get_store),
+    _owner=Depends(get_current_owner),
+) -> DashboardResponse:
+    return build_dashboard_response(store)

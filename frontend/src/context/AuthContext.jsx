@@ -5,6 +5,7 @@ import {
   getStoredToken,
   getStoredUsername,
   saveAuth,
+  setCachedData,
   setOnUnauthorized,
 } from "../api/client";
 
@@ -33,6 +34,9 @@ export function AuthProvider({ children }) {
 
   const signIn = async (user, password) => {
     const res = await api.login(user.trim(), password);
+    if (res.dashboard) {
+      setCachedData("dashboard", res.dashboard);
+    }
     updateSession(res.access_token, res.username);
   };
 

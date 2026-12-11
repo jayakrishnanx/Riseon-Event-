@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, getCachedData, setCachedData } from "../api/client";
+import { api, getCachedAge, getCachedData, setCachedData } from "../api/client";
 import { BookingCard } from "../components/BookingCard";
 import { useAuth } from "../context/AuthContext";
 import { formatINR } from "../utils/format";
@@ -19,8 +19,13 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(() => !getCachedData("dashboard"));
   const [error, setError] = useState("");
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (force = false) => {
     const cached = getCachedData("dashboard");
+    if (!force && cached && getCachedAge("dashboard") < 5000) {
+      setData(cached);
+      setLoading(false);
+      return;
+    }
     if (!cached) setLoading(true);
     setError("");
     try {
@@ -85,7 +90,7 @@ export function DashboardPage() {
               type="button"
               className="btn btn-outline btn-sm"
               style={{ marginTop: 10 }}
-              onClick={() => void loadDashboard()}
+              onClick={() => void loadDashboard(true)}
             >
               Try Again
             </button>

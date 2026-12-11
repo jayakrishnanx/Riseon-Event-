@@ -26,6 +26,7 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int
     username: str
+    dashboard: "DashboardResponse | None" = None
 
 
 class OwnerResponse(BaseModel):
@@ -401,3 +402,6 @@ class DashboardResponse(BaseModel):
     overall_paid_amount: float
     overall_balance: float
     upcoming_bookings: list[BookingSummaryResponse]
+
+
+TokenResponse.model_rebuild()
