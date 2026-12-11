@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api, getCachedData, setCachedData } from "../api/client";
 import { BookingCard } from "../components/BookingCard";
 import {
@@ -24,6 +25,7 @@ function formatMonthTitle(monthStr) {
 }
 
 export function CalendarPage() {
+  const navigate = useNavigate();
   const todayISO = getTodayISO();
 
   const [month, setMonth] = useState(getCurrentMonthYYYYMM());
