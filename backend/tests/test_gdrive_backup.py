@@ -123,6 +123,7 @@ def test_google_drive_account_chooser_folder_selection_and_scheduler(
     db_session,
     test_settings: Settings,
 ):
+    assert Settings(_env_file=None).google_backup_keep_count == 3
     test_settings.google_client_id = "test-client-id"
     test_settings.google_client_secret = "test-client-secret"
     test_settings.google_backup_keep_count = 2

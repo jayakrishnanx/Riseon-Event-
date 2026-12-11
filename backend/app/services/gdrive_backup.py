@@ -720,7 +720,10 @@ def _prune_old_backups(
     res = client.get(
         GOOGLE_DRIVE_FILES_URL,
         params={
-            "q": f"'{folder_id}' in parents and trashed=false",
+            "q": (
+                f"'{folder_id}' in parents and trashed=false "
+                "and mimeType!='application/vnd.google-apps.folder'"
+            ),
             "orderBy": "createdTime desc",
             "fields": "files(id,name,createdTime)",
             "pageSize": 100,

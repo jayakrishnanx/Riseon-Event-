@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     google_refresh_token: str = ""
     google_drive_folder_id: str = ""
     google_backup_interval_hours: int = 24
-    google_backup_keep_count: int = 30
+    google_backup_keep_count: int = 3
 
     # Google Firebase (Cloud Firestore) storage settings
     firebase_service_account_json: str = ""
