@@ -7,9 +7,10 @@ import { formatINR } from "../utils/format";
 
 function getTimeGreeting() {
   const hr = new Date().getHours();
-  if (hr < 12) return "Morning";
-  if (hr < 17) return "Afternoon";
-  return "Evening";
+  if (hr >= 5 && hr < 12) return "Morning";
+  if (hr >= 12 && hr < 17) return "Afternoon";
+  if (hr >= 17 && hr < 21) return "Evening";
+  return "Night";
 }
 
 export function DashboardPage() {
@@ -18,6 +19,7 @@ export function DashboardPage() {
   const [data, setData] = useState(() => getCachedData("dashboard"));
   const [loading, setLoading] = useState(() => !getCachedData("dashboard"));
   const [error, setError] = useState("");
+  const [greeting, setGreeting] = useState(() => getTimeGreeting());
 
   const loadDashboard = useCallback(async (force = false) => {
     const cached = getCachedData("dashboard");
@@ -43,6 +45,13 @@ export function DashboardPage() {
     void loadDashboard();
   }, [loadDashboard]);
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setGreeting(getTimeGreeting());
+    }, 60000);
+    return () => clearInterval(timer);
+  }, []);
+
   const ownerLabel = username || "Owner";
 
   return (
@@ -52,7 +61,7 @@ export function DashboardPage() {
         style={{ paddingTop: "calc(18px + var(--safe-top))" }}
       >
         <div className="hero-greeting">
-          <h1 className="hero-title">{getTimeGreeting()}</h1>
+          <h1 className="hero-title">{greeting}</h1>
           <div className="hero-name">{ownerLabel}</div>
           <p className="hero-sub">
             Riseon Event Planners • Private booking diary.
