@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { useAuth } from "../context/AuthContext";
+import { THEME_ACCENTS, THEME_MODES, useTheme } from "../context/ThemeContext";
 import { getTodayISO } from "../utils/format";
 import { triggerBlobDownload } from "../utils/pdfShare";
 
@@ -21,7 +22,16 @@ function formatTimestamp(isoStr) {
 
 export function SettingsPage() {
   const { username, signOut, updateSession } = useAuth();
+  const { mode, accent, setMode, setAccent } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  const isMobilePhone =
+    typeof window !== "undefined" &&
+    (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+      navigator.userAgent
+    ) ||
+      window.matchMedia("(max-width: 768px)").matches ||
+      window.matchMedia("(pointer: coarse)").matches);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newUsername, setNewUsername] = useState(username || "owner");
@@ -59,6 +69,10 @@ export function SettingsPage() {
   }, []);
 
   useEffect(() => {
+    if (isMobilePhone) {
+      setGdriveLoading(false);
+      return;
+    }
     const gParam = searchParams.get("gdrive");
     if (gParam === "connected") {
       setMessage("Google Drive connected! Automatic backups are now active.");
@@ -70,14 +84,7 @@ export function SettingsPage() {
       setSearchParams(searchParams, { replace: true });
     }
     void loadGoogleStatus();
-  }, [loadGoogleStatus, searchParams, setSearchParams]);
-
-  const isMobilePhone =
-    typeof window !== "undefined" &&
-    (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-      navigator.userAgent
-    ) ||
-      window.matchMedia("(max-width: 768px)").matches);
+  }, [isMobilePhone, loadGoogleStatus, searchParams, setSearchParams]);
 
   const handleDownloadBackup = async () => {
     setDownloading(true);
@@ -291,259 +298,261 @@ export function SettingsPage() {
           </div>
         ) : null}
 
-        <div className="card">
-          <div className="booking-top">
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
-              Google Drive Auto-Backup
-            </h2>
-            {gdrive ? (
-              <span
-                className={`badge ${
-                  gdrive.connected
-                    ? "badge-Completed"
-                    : gdrive.drive_folder_id
-                      ? "badge-Confirmed"
-                      : "badge-Cancelled"
-                }`}
-              >
-                {gdrive.connected
-                  ? "Connected"
-                  : gdrive.drive_folder_id
-                    ? "Sign-In Needed"
-                    : "Not Connected"}
-              </span>
-            ) : null}
-          </div>
-
-          <p style={{ margin: "6px 0 12px", color: "var(--text-sec)" }}>
-            Automatically saves a copy of your database to your Google Drive
-            folder (<strong>Riseon Event Backups</strong>) whenever bookings or
-            payments change and on a schedule.
-          </p>
-
-          {gdriveLoading ? (
-            <div style={{ color: "var(--text-muted)" }}>
-              Checking Google Drive status...
-            </div>
-          ) : gdrive ? (
-            <div>
-              <form onSubmit={handleSaveFolderLink} style={{ marginBottom: 14 }}>
-                <div className="field" style={{ marginBottom: 8 }}>
-                  <label className="field-label">
-                    Google Drive Folder Link
-                  </label>
-                  <input
-                    className="input"
-                    value={folderLinkInput}
-                    onChange={(e) => setFolderLinkInput(e.target.value)}
-                    placeholder="https://drive.google.com/drive/folders/..."
-                  />
-                  <div className="helper-msg">
-                    Open Google Drive → open your backup folder → Copy link and
-                    paste here.
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  className="btn btn-outline btn-sm"
-                  disabled={gdriveBusy}
+        {!isMobilePhone ? (
+          <div className="card desktop-only-card">
+            <div className="booking-top">
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
+                Google Drive Auto-Backup
+              </h2>
+              {gdrive ? (
+                <span
+                  className={`badge ${
+                    gdrive.connected
+                      ? "badge-Completed"
+                      : gdrive.drive_folder_id
+                        ? "badge-Confirmed"
+                        : "badge-Cancelled"
+                  }`}
                 >
-                  {gdrive.drive_folder_id
-                    ? "Update Folder Link"
-                    : "Save Folder Link"}
-                </button>
-                {!gdrive.connected && gdrive.drive_folder_id ? (
-                  <div
-                    className="helper-msg"
-                    style={{ marginTop: 8, color: "var(--indigo-dark)", fontWeight: 600 }}
-                  >
-                    ✓ Folder link saved.{" "}
-                    {gdrive.has_client_creds
-                      ? 'Now tap "Connect Google Drive Account" below to sign in and enable uploads.'
-                      : "Next, complete the Google OAuth setup below and sign in to enable uploads."}
-                  </div>
-                ) : null}
-              </form>
+                  {gdrive.connected
+                    ? "Connected"
+                    : gdrive.drive_folder_id
+                      ? "Sign-In Needed"
+                      : "Not Connected"}
+                </span>
+              ) : null}
+            </div>
 
-              {!gdrive.has_client_creds ? (
-                <div>
-                  <div className="alert-info">
-                    <strong>One-Time Server Setup Needed:</strong> To upload to
-                    that Drive folder automatically, the server admin needs{" "}
-                    <code>GOOGLE_CLIENT_ID</code> and{" "}
-                    <code>GOOGLE_CLIENT_SECRET</code> in Vercel environment
-                    variables (or <code>backend/.env</code>).
+            <p style={{ margin: "6px 0 12px", color: "var(--text-sec)" }}>
+              Automatically saves a copy of your database to your Google Drive
+              folder (<strong>Riseon Event Backups</strong>) whenever bookings or
+              payments change and on a schedule.
+            </p>
+
+            {gdriveLoading ? (
+              <div style={{ color: "var(--text-muted)" }}>
+                Checking Google Drive status...
+              </div>
+            ) : gdrive ? (
+              <div>
+                <form onSubmit={handleSaveFolderLink} style={{ marginBottom: 14 }}>
+                  <div className="field" style={{ marginBottom: 8 }}>
+                    <label className="field-label">
+                      Google Drive Folder Link
+                    </label>
+                    <input
+                      className="input"
+                      value={folderLinkInput}
+                      onChange={(e) => setFolderLinkInput(e.target.value)}
+                      placeholder="https://drive.google.com/drive/folders/..."
+                    />
+                    <div className="helper-msg">
+                      Open Google Drive → open your backup folder → Copy link and
+                      paste here.
+                    </div>
                   </div>
                   <button
-                    type="button"
-                    className="view-all-btn"
-                    onClick={() => setShowAdminOAuth((p) => !p)}
+                    type="submit"
+                    className="btn btn-outline btn-sm"
+                    disabled={gdriveBusy}
                   >
-                    {showAdminOAuth
-                      ? "Hide Admin OAuth Setup"
-                      : "Admin: Enter Server OAuth Keys"}
+                    {gdrive.drive_folder_id
+                      ? "Update Folder Link"
+                      : "Save Folder Link"}
                   </button>
-                  {showAdminOAuth ? (
-                    <form
-                      onSubmit={handleSaveGoogleClientCreds}
-                      style={{ marginTop: 10 }}
+                  {!gdrive.connected && gdrive.drive_folder_id ? (
+                    <div
+                      className="helper-msg"
+                      style={{ marginTop: 8, color: "var(--indigo-dark)", fontWeight: 600 }}
                     >
-                      <div className="field">
-                        <label className="field-label">Google Client ID</label>
-                        <input
-                          className="input"
-                          value={clientIdInput}
-                          onChange={(e) => setClientIdInput(e.target.value)}
-                          placeholder="xxxx.apps.googleusercontent.com"
-                        />
+                      ✓ Folder link saved.{" "}
+                      {gdrive.has_client_creds
+                        ? 'Now tap "Connect Google Drive Account" below to sign in and enable uploads.'
+                        : "Next, complete the Google OAuth setup below and sign in to enable uploads."}
+                    </div>
+                  ) : null}
+                </form>
+
+                {!gdrive.has_client_creds ? (
+                  <div>
+                    <div className="alert-info">
+                      <strong>One-Time Server Setup Needed:</strong> To upload to
+                      that Drive folder automatically, the server admin needs{" "}
+                      <code>GOOGLE_CLIENT_ID</code> and{" "}
+                      <code>GOOGLE_CLIENT_SECRET</code> in Vercel environment
+                      variables (or <code>backend/.env</code>).
+                    </div>
+                    <button
+                      type="button"
+                      className="view-all-btn"
+                      onClick={() => setShowAdminOAuth((p) => !p)}
+                    >
+                      {showAdminOAuth
+                        ? "Hide Admin OAuth Setup"
+                        : "Admin: Enter Server OAuth Keys"}
+                    </button>
+                    {showAdminOAuth ? (
+                      <form
+                        onSubmit={handleSaveGoogleClientCreds}
+                        style={{ marginTop: 10 }}
+                      >
+                        <div className="field">
+                          <label className="field-label">Google Client ID</label>
+                          <input
+                            className="input"
+                            value={clientIdInput}
+                            onChange={(e) => setClientIdInput(e.target.value)}
+                            placeholder="xxxx.apps.googleusercontent.com"
+                          />
+                        </div>
+                        <div className="field">
+                          <label className="field-label">
+                            Google Client Secret
+                          </label>
+                          <input
+                            className="input"
+                            type="password"
+                            value={clientSecretInput}
+                            onChange={(e) => setClientSecretInput(e.target.value)}
+                            placeholder="GOCSPX-..."
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          className="btn btn-navy"
+                          disabled={gdriveBusy}
+                        >
+                          {gdriveBusy ? "Saving..." : "Save Server OAuth Keys"}
+                        </button>
+                      </form>
+                    ) : null}
+                  </div>
+                ) : !gdrive.connected ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={gdriveBusy}
+                    onClick={() => void handleConnectGoogle()}
+                  >
+                    {gdriveBusy
+                      ? "Opening Google..."
+                      : "Connect Google Drive Account"}
+                  </button>
+                ) : (
+                  <div>
+                    {gdrive.google_email ? (
+                      <div className="detail-row">
+                        <div className="detail-label">Connected Google Account</div>
+                        <div className="detail-value">{gdrive.google_email}</div>
                       </div>
-                      <div className="field">
-                        <label className="field-label">
-                          Google Client Secret
-                        </label>
-                        <input
-                          className="input"
-                          type="password"
-                          value={clientSecretInput}
-                          onChange={(e) => setClientSecretInput(e.target.value)}
-                          placeholder="GOCSPX-..."
-                        />
+                    ) : null}
+
+                    <div className="detail-row">
+                      <div className="detail-label">Drive Backup Folder</div>
+                      <div className="detail-value">
+                        {gdrive.drive_folder_name || "Riseon Event Backups"}
+                      </div>
+                    </div>
+
+                    <div className="detail-row">
+                      <div className="detail-label">Last Backup</div>
+                      <div className="detail-value">
+                        {formatTimestamp(gdrive.last_backup_at)}
+                      </div>
+                      {gdrive.last_backup_file ? (
+                        <div style={{ fontSize: 13, color: "var(--green)" }}>
+                          ✓ {gdrive.last_backup_file}
+                        </div>
+                      ) : null}
+                      {gdrive.last_backup_status === "error" &&
+                      gdrive.last_backup_error ? (
+                        <div style={{ fontSize: 13, color: "var(--red)" }}>
+                          ⚠ {gdrive.last_backup_error}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div
+                      className="detail-row"
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 10,
+                      }}
+                    >
+                      <div>
+                        <div className="detail-label">Automatic Backup</div>
+                        <div className="detail-value">
+                          {gdrive.auto_backup_enabled ? "Enabled" : "Paused"}
+                        </div>
                       </div>
                       <button
-                        type="submit"
-                        className="btn btn-navy"
+                        type="button"
+                        className={`btn btn-sm ${
+                          gdrive.auto_backup_enabled ? "btn-green" : "btn-outline"
+                        }`}
+                        style={{ width: "auto" }}
                         disabled={gdriveBusy}
+                        onClick={() => void handleToggleAuto()}
                       >
-                        {gdriveBusy ? "Saving..." : "Save Server OAuth Keys"}
+                        {gdrive.auto_backup_enabled ? "Enabled" : "Turn On"}
                       </button>
-                    </form>
-                  ) : null}
-                </div>
-              ) : !gdrive.connected ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={gdriveBusy}
-                  onClick={() => void handleConnectGoogle()}
-                >
-                  {gdriveBusy
-                    ? "Opening Google..."
-                    : "Connect Google Drive Account"}
-                </button>
-              ) : (
-                <div>
-                  {gdrive.google_email ? (
-                    <div className="detail-row">
-                      <div className="detail-label">Connected Google Account</div>
-                      <div className="detail-value">{gdrive.google_email}</div>
                     </div>
-                  ) : null}
 
-                  <div className="detail-row">
-                    <div className="detail-label">Drive Backup Folder</div>
-                    <div className="detail-value">
-                      {gdrive.drive_folder_name || "Riseon Event Backups"}
-                    </div>
-                  </div>
-
-                  <div className="detail-row">
-                    <div className="detail-label">Last Backup</div>
-                    <div className="detail-value">
-                      {formatTimestamp(gdrive.last_backup_at)}
-                    </div>
-                    {gdrive.last_backup_file ? (
-                      <div style={{ fontSize: 13, color: "var(--green)" }}>
-                        ✓ {gdrive.last_backup_file}
-                      </div>
-                    ) : null}
-                    {gdrive.last_backup_status === "error" &&
-                    gdrive.last_backup_error ? (
-                      <div style={{ fontSize: 13, color: "var(--red)" }}>
-                        ⚠ {gdrive.last_backup_error}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div
-                    className="detail-row"
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 10,
-                    }}
-                  >
-                    <div>
-                      <div className="detail-label">Automatic Backup</div>
-                      <div className="detail-value">
-                        {gdrive.auto_backup_enabled ? "Enabled" : "Paused"}
+                    <div className="field" style={{ marginTop: 10 }}>
+                      <label className="field-label">Backup Schedule</label>
+                      <div className="chips" style={{ marginBottom: 0 }}>
+                        {[6, 12, 24].map((hrs) => (
+                          <button
+                            key={hrs}
+                            type="button"
+                            className={`chip ${
+                              gdrive.backup_interval_hours === hrs ? "active" : ""
+                            }`}
+                            disabled={gdriveBusy}
+                            onClick={() => void handleIntervalChange(hrs)}
+                          >
+                            Every {hrs}h
+                          </button>
+                        ))}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${
-                        gdrive.auto_backup_enabled ? "btn-green" : "btn-outline"
-                      }`}
-                      style={{ width: "auto" }}
-                      disabled={gdriveBusy}
-                      onClick={() => void handleToggleAuto()}
-                    >
-                      {gdrive.auto_backup_enabled ? "Enabled" : "Turn On"}
-                    </button>
-                  </div>
 
-                  <div className="field" style={{ marginTop: 10 }}>
-                    <label className="field-label">Backup Schedule</label>
-                    <div className="chips" style={{ marginBottom: 0 }}>
-                      {[6, 12, 24].map((hrs) => (
-                        <button
-                          key={hrs}
-                          type="button"
-                          className={`chip ${
-                            gdrive.backup_interval_hours === hrs ? "active" : ""
-                          }`}
-                          disabled={gdriveBusy}
-                          onClick={() => void handleIntervalChange(hrs)}
-                        >
-                          Every {hrs}h
-                        </button>
-                      ))}
+                    <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={gdriveBusy}
+                        onClick={() => void handleBackupNow()}
+                      >
+                        {gdriveBusy
+                          ? "Uploading to Drive..."
+                          : "Back Up to Google Drive Now"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={gdriveBusy}
+                        onClick={() => void handleConnectGoogle()}
+                      >
+                        Switch Google Account
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger-outline btn-sm"
+                        disabled={gdriveBusy}
+                        onClick={() => setDisconnectOpen(true)}
+                      >
+                        Disconnect Google Drive
+                      </button>
                     </div>
                   </div>
-
-                  <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={gdriveBusy}
-                      onClick={() => void handleBackupNow()}
-                    >
-                      {gdriveBusy
-                        ? "Uploading to Drive..."
-                        : "Back Up to Google Drive Now"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      disabled={gdriveBusy}
-                      onClick={() => void handleConnectGoogle()}
-                    >
-                      Switch Google Account
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger-outline btn-sm"
-                      disabled={gdriveBusy}
-                      onClick={() => setDisconnectOpen(true)}
-                    >
-                      Disconnect Google Drive
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : null}
-        </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {!isMobilePhone ? (
           <div className="card desktop-only-card">
@@ -564,6 +573,54 @@ export function SettingsPage() {
             </button>
           </div>
         ) : null}
+
+        <div className="card">
+          <h2 style={{ margin: "0 0 6px", fontSize: 18, fontWeight: 800 }}>
+            Change Theme
+          </h2>
+          <p style={{ margin: "0 0 14px", color: "var(--text-sec)" }}>
+            Customize appearance and accent color for this device.
+          </p>
+
+          <div className="field">
+            <label className="field-label">Appearance</label>
+            <div className="theme-mode-row">
+              {THEME_MODES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`theme-mode-btn ${mode === item.id ? "active" : ""}`}
+                  onClick={() => setMode(item.id)}
+                >
+                  <span>{item.id === "dark" ? "🌙" : "☀️"}</span>
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label className="field-label">Accent Color</label>
+            <div className="chips" style={{ marginBottom: 0 }}>
+              {THEME_ACCENTS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`chip theme-accent-chip ${
+                    accent === item.id ? "active" : ""
+                  }`}
+                  onClick={() => setAccent(item.id)}
+                >
+                  <span
+                    className="theme-dot"
+                    style={{ background: item.color }}
+                  />
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
 
         <div className="card">
           <h2 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
@@ -644,14 +701,16 @@ export function SettingsPage() {
         </div>
       </main>
 
-      <ConfirmModal
-        open={disconnectOpen}
-        title="Disconnect Google Drive?"
-        message="Automatic backups to Google Drive will stop until you reconnect."
-        confirmLabel="Disconnect"
-        onCancel={() => setDisconnectOpen(false)}
-        onConfirm={() => void handleDisconnect()}
-      />
+      {!isMobilePhone ? (
+        <ConfirmModal
+          open={disconnectOpen}
+          title="Disconnect Google Drive?"
+          message="Automatic backups to Google Drive will stop until you reconnect."
+          confirmLabel="Disconnect"
+          onCancel={() => setDisconnectOpen(false)}
+          onConfirm={() => void handleDisconnect()}
+        />
+      ) : null}
     </div>
   );
 }
