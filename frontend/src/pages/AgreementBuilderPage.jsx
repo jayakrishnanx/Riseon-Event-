@@ -226,23 +226,6 @@ export function AgreementBuilderPage() {
           <div className="center-state">Loading agreement builder...</div>
         ) : booking ? (
           <>
-            <div className="alert-info">
-              <div style={{ fontWeight: 800, marginBottom: 4 }}>
-                Auto-Filled From Booking
-              </div>
-              <div>
-                <strong>{booking.booking_no}</strong> • {booking.customer_name} (
-                {booking.phone})
-              </div>
-              <div>
-                {formatDate(booking.event_date)} • {booking.location}
-              </div>
-              <div style={{ fontSize: 13, marginTop: 4 }}>
-                Original letterhead, Section 3 (10 PM police clause), Sections
-                6–11 &amp; signature boxes stay fixed automatically.
-              </div>
-            </div>
-
             {error ? <div className="alert-error">{error}</div> : null}
             {statusMsg ? (
               <div
