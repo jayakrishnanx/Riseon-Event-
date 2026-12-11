@@ -16,6 +16,7 @@ from app.services.gdrive_backup import (
     exchange_code_for_tokens,
     extract_drive_folder_id,
     list_drive_folders,
+    resolve_drive_folder_name,
     resolve_google_client_creds,
     run_google_drive_backup,
     verify_oauth_state,
@@ -79,7 +80,7 @@ def get_google_backup_status(
     settings: Settings = Depends(get_settings),
     _owner=Depends(get_current_owner),
 ) -> GoogleBackupStatusResponse:
-    cfg = store.get_or_create_backup_config(settings)
+    cfg = resolve_drive_folder_name(store, settings)
     return _serialize_status(cfg, settings)
 
 
@@ -120,6 +121,8 @@ def update_google_backup_settings(
     if payload.google_client_secret is not None:
         updates["google_client_secret"] = payload.google_client_secret.strip() or None
     cfg = store.update_backup_config(settings, updates)
+    if cfg.drive_folder_id and not cfg.drive_folder_name:
+        cfg = resolve_drive_folder_name(store, settings)
     return _serialize_status(cfg, settings)
 
 

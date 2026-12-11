@@ -38,9 +38,6 @@ export function SettingsPage() {
   const [showAdminOAuth, setShowAdminOAuth] = useState(false);
   const [clientIdInput, setClientIdInput] = useState("");
   const [clientSecretInput, setClientSecretInput] = useState("");
-  const [showFolderPicker, setShowFolderPicker] = useState(false);
-  const [folders, setFolders] = useState([]);
-  const [newFolderName, setNewFolderName] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -166,7 +163,6 @@ export function SettingsPage() {
     try {
       const updated = await api.disconnectGoogleDrive();
       setGdrive(updated);
-      setShowFolderPicker(false);
       setMessage("Google Drive disconnected.");
     } catch (err) {
       setError(err.message || "Could not disconnect Google Drive.");
@@ -218,62 +214,6 @@ export function SettingsPage() {
       setMessage("Server OAuth configured. Now click Connect Google Drive Account.");
     } catch (err) {
       setError(err.message || "Could not save Google OAuth settings.");
-    } finally {
-      setGdriveBusy(false);
-    }
-  };
-
-  const handleOpenFolderPicker = async () => {
-    if (showFolderPicker) {
-      setShowFolderPicker(false);
-      return;
-    }
-    setGdriveBusy(true);
-    setError("");
-    try {
-      const list = await api.listGoogleDriveFolders();
-      setFolders(list);
-      setShowFolderPicker(true);
-    } catch (err) {
-      setError(err.message || "Could not load Google Drive folders.");
-    } finally {
-      setGdriveBusy(false);
-    }
-  };
-
-  const handleSelectFolder = async (folder) => {
-    setGdriveBusy(true);
-    setError("");
-    try {
-      const updated = await api.updateGoogleBackupSettings({
-        drive_folder_id: folder.id,
-        drive_folder_name: folder.name,
-      });
-      setGdrive(updated);
-      setShowFolderPicker(false);
-      setMessage(`Backup folder set to "${folder.name}".`);
-    } catch (err) {
-      setError(err.message || "Could not select folder.");
-    } finally {
-      setGdriveBusy(false);
-    }
-  };
-
-  const handleCreateFolder = async () => {
-    if (!newFolderName.trim()) {
-      setError("Enter a folder name.");
-      return;
-    }
-    setGdriveBusy(true);
-    setError("");
-    try {
-      const created = await api.createGoogleDriveFolder(newFolderName.trim());
-      setNewFolderName("");
-      setShowFolderPicker(false);
-      await loadGoogleStatus();
-      setMessage(`Created and selected folder "${created.name}".`);
-    } catch (err) {
-      setError(err.message || "Could not create Google Drive folder.");
     } finally {
       setGdriveBusy(false);
     }
@@ -495,88 +435,12 @@ export function SettingsPage() {
                     </div>
                   ) : null}
 
-                  <div
-                    className="detail-row"
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 10,
-                    }}
-                  >
-                    <div>
-                      <div className="detail-label">Drive Backup Folder</div>
-                      <div className="detail-value">
-                        {gdrive.drive_folder_name ||
-                          gdrive.drive_folder_id ||
-                          "Riseon Event Backups"}
-                      </div>
+                  <div className="detail-row">
+                    <div className="detail-label">Drive Backup Folder</div>
+                    <div className="detail-value">
+                      {gdrive.drive_folder_name || "Riseon Event Backups"}
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      style={{ width: "auto" }}
-                      disabled={gdriveBusy}
-                      onClick={() => void handleOpenFolderPicker()}
-                    >
-                      {showFolderPicker ? "Close" : "Browse"}
-                    </button>
                   </div>
-
-                  {showFolderPicker ? (
-                    <div className="group-box" style={{ marginTop: 10 }}>
-                      <div style={{ fontWeight: 800, marginBottom: 8 }}>
-                        Your Drive Folders
-                      </div>
-                      {folders.length === 0 ? (
-                        <div
-                          style={{
-                            fontSize: 14,
-                            color: "var(--text-sec)",
-                            marginBottom: 10,
-                          }}
-                        >
-                          No folders found. Create one below or paste a folder
-                          link above:
-                        </div>
-                      ) : (
-                        <div style={{ display: "grid", gap: 6, marginBottom: 12 }}>
-                          {folders.map((f) => (
-                            <button
-                              key={f.id}
-                              type="button"
-                              className={`btn btn-sm ${
-                                gdrive.drive_folder_id === f.id
-                                  ? "btn-primary"
-                                  : "btn-outline"
-                              }`}
-                              onClick={() => void handleSelectFolder(f)}
-                            >
-                              📁 {f.name}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="mini-row" style={{ marginBottom: 0 }}>
-                        <input
-                          className="input"
-                          value={newFolderName}
-                          onChange={(e) => setNewFolderName(e.target.value)}
-                          placeholder="New folder name..."
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-navy btn-sm"
-                          style={{ width: "auto" }}
-                          disabled={gdriveBusy}
-                          onClick={() => void handleCreateFolder()}
-                        >
-                          Create
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
 
                   <div className="detail-row">
                     <div className="detail-label">Last Backup</div>

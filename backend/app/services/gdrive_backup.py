@@ -361,6 +361,50 @@ def create_drive_folder_and_select(
             client.close()
 
 
+def resolve_drive_folder_name(
+    db: Session | StorageBackend,
+    settings: Settings,
+    http_client: httpx.Client | None = None,
+):
+    """Fetch and cache the human-readable folder name from Drive when only folder_id is saved."""
+    store = as_store(db)
+    cfg = store.get_or_create_backup_config(settings)
+    if (
+        not cfg.drive_folder_id
+        or cfg.drive_folder_name
+        or not cfg.google_refresh_token
+    ):
+        return cfg
+    client_id, client_secret = resolve_google_client_creds(cfg, settings)
+    if not client_id or not client_secret:
+        return cfg
+
+    close_client = http_client is None
+    client = http_client or httpx.Client(timeout=10.0)
+    try:
+        access_token = _refresh_access_token(
+            refresh_token=cfg.google_refresh_token,
+            client_id=client_id,
+            client_secret=client_secret,
+            client=client,
+        )
+        res = client.get(
+            f"{GOOGLE_DRIVE_FILES_URL}/{cfg.drive_folder_id}",
+            params={"fields": "id,name,trashed"},
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        if res.status_code == 200 and not res.json().get("trashed"):
+            name = (res.json().get("name") or "").strip()
+            if name:
+                return store.update_backup_config(settings, {"drive_folder_name": name})
+    except Exception:
+        pass
+    finally:
+        if close_client:
+            client.close()
+    return cfg
+
+
 def _upload_multipart_file(
     *,
     access_token: str,
