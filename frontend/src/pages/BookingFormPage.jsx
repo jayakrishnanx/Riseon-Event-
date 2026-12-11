@@ -231,7 +231,6 @@ export function BookingFormPage() {
                 className={`input ${errors.customer_name ? "input-error" : ""}`}
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="e.g. Arun Kumar"
               />
               {errors.customer_name ? (
                 <div className="error-msg">{errors.customer_name}</div>
@@ -247,7 +246,6 @@ export function BookingFormPage() {
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="e.g. 9876543210"
               />
               {errors.phone ? <div className="error-msg">{errors.phone}</div> : null}
             </div>
@@ -307,7 +305,6 @@ export function BookingFormPage() {
                 className={`input ${errors.location ? "input-error" : ""}`}
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Bolgatty Palace, Kochi"
               />
               {errors.location ? (
                 <div className="error-msg">{errors.location}</div>
@@ -322,7 +319,6 @@ export function BookingFormPage() {
                 className={`textarea ${errors.services ? "input-error" : ""}`}
                 value={services}
                 onChange={(e) => setServices(e.target.value)}
-                placeholder="e.g. 8000W Foam Machine, 10000W Sound System, DJ"
               />
               {errors.services ? (
                 <div className="error-msg">{errors.services}</div>
@@ -340,7 +336,6 @@ export function BookingFormPage() {
                 step="any"
                 value={totalAmount}
                 onChange={(e) => setTotalAmount(e.target.value)}
-                placeholder="20000"
               />
               {errors.total_amount ? (
                 <div className="error-msg">{errors.total_amount}</div>
@@ -410,7 +405,6 @@ export function BookingFormPage() {
                 className="input"
                 value={lightSoundTeam}
                 onChange={(e) => setLightSoundTeam(e.target.value)}
-                placeholder="Optional"
               />
             </div>
 
@@ -420,7 +414,6 @@ export function BookingFormPage() {
                 className="input"
                 value={djArtist}
                 onChange={(e) => setDjArtist(e.target.value)}
-                placeholder="Optional"
               />
             </div>
 
@@ -430,7 +423,6 @@ export function BookingFormPage() {
                 className="textarea"
                 value={workersNames}
                 onChange={(e) => setWorkersNames(e.target.value)}
-                placeholder="e.g. Rahul, Manoj, Sreejith"
               />
             </div>
 
@@ -440,7 +432,6 @@ export function BookingFormPage() {
                 className="textarea"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Any extra instructions"
               />
             </div>
 

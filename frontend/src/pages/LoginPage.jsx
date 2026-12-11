@@ -62,7 +62,6 @@ export function LoginPage() {
             autoComplete="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="owner"
           />
         </div>
 

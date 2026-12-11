@@ -240,7 +240,6 @@ export function QuotationBuilderPage() {
                   className="input"
                   value={toName}
                   onChange={(e) => setToName(e.target.value)}
-                  placeholder="e.g. Sree Narayana Public School"
                 />
               </div>
 
@@ -250,7 +249,6 @@ export function QuotationBuilderPage() {
                   className="input"
                   value={fromName}
                   onChange={(e) => setFromName(e.target.value)}
-                  placeholder="Riseon Event Planners"
                 />
               </div>
             </div>
@@ -319,7 +317,7 @@ export function QuotationBuilderPage() {
                           )
                         )
                       }
-                      placeholder="e.g. SOUND SYSTEM – 25,000 WATTS"
+                      placeholder="Section heading"
                     />
                   </div>
 
@@ -352,7 +350,7 @@ export function QuotationBuilderPage() {
                             )
                           )
                         }
-                        placeholder="e.g. Dual Bass – N Rock — 4 Nos."
+                        placeholder="Item"
                       />
                       <button
                         type="button"
@@ -465,7 +463,6 @@ export function QuotationBuilderPage() {
                   step="any"
                   value={totalAmount}
                   onChange={(e) => setTotalAmount(e.target.value)}
-                  placeholder="e.g. 146000"
                 />
               </div>
 
@@ -475,7 +472,6 @@ export function QuotationBuilderPage() {
                   className="textarea"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="e.g. We guarantee complete and uniform sound coverage..."
                 />
               </div>
             </div>

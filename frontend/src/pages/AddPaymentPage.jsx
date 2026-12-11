@@ -161,7 +161,6 @@ export function AddPaymentPage() {
                   step="any"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  placeholder="e.g. 5000"
                 />
                 {errors.amount ? (
                   <div className="error-msg">{errors.amount}</div>
@@ -207,7 +206,6 @@ export function AddPaymentPage() {
                   className="input"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="e.g. Final settlement, GPay"
                 />
               </div>
 

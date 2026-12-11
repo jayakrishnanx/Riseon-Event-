@@ -764,7 +764,6 @@ export function SettingsPage() {
                 autoCapitalize="none"
                 value={newUsername}
                 onChange={(e) => setNewUsername(e.target.value)}
-                placeholder="owner"
               />
             </div>
 

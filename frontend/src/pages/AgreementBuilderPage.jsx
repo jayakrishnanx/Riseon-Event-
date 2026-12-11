@@ -322,7 +322,7 @@ export function AgreementBuilderPage() {
                           )
                         )
                       }
-                      placeholder="e.g. FOAM PARTY"
+                      placeholder="Group title"
                     />
                   </div>
 
@@ -345,7 +345,7 @@ export function AgreementBuilderPage() {
                             )
                           )
                         }
-                        placeholder="Equipment / service item"
+                        placeholder="Item"
                       />
                       <button
                         type="button"
@@ -443,7 +443,6 @@ export function AgreementBuilderPage() {
                 className="input"
                 value={duration}
                 onChange={(e) => setDuration(e.target.value)}
-                placeholder="e.g. 2 hours"
               />
             </div>
 
@@ -489,7 +488,7 @@ export function AgreementBuilderPage() {
                           )
                         )
                       }
-                      placeholder="e.g. Foam Machine & Sound System"
+                      placeholder="Description"
                     />
                   </div>
                   <input
@@ -546,7 +545,6 @@ export function AgreementBuilderPage() {
                   className="textarea"
                   value={travelNote}
                   onChange={(e) => setTravelNote(e.target.value)}
-                  placeholder="Optional note shown below the payment box"
                 />
               </div>
             </div>
@@ -565,7 +563,7 @@ export function AgreementBuilderPage() {
                         prev.map((c, i) => (i === idx ? e.target.value : c))
                       )
                     }
-                    placeholder="e.g. Water supply / Diesel for generator"
+                    placeholder="Item"
                   />
                   <button
                     type="button"
