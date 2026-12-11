@@ -106,6 +106,7 @@ def test_search_and_filter_bookings(client: TestClient, auth_headers: dict[str, 
             customer_name="Sneha Joseph",
             phone="8877665544",
             event_date="2026-12-25",
+            location="Marine Drive Convention",
             status="Completed",
         ),
         headers=auth_headers,
@@ -113,6 +114,7 @@ def test_search_and_filter_bookings(client: TestClient, auth_headers: dict[str, 
 
     assert len(client.get("/api/bookings", params={"q": "deepak"}, headers=auth_headers).json()) == 1
     assert len(client.get("/api/bookings", params={"q": "8877665544"}, headers=auth_headers).json()) == 1
+    assert len(client.get("/api/bookings", params={"q": "marine drive"}, headers=auth_headers).json()) == 1
     assert len(client.get("/api/bookings", params={"date": "2026-12-22"}, headers=auth_headers).json()) == 1
     completed = client.get("/api/bookings", params={"status": "Completed"}, headers=auth_headers).json()
     assert len(completed) == 1

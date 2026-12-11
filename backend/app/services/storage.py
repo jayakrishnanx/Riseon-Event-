@@ -837,6 +837,7 @@ class FirestoreStore:
                 if needle in b.customer_name.lower()
                 or needle in b.phone.lower()
                 or needle in b.booking_no.lower()
+                or needle in b.location.lower()
             ]
         if event_date is not None:
             results = [b for b in results if b.event_date == event_date]

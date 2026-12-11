@@ -77,6 +77,7 @@ def list_bookings_filtered(
                 Booking.customer_name.ilike(pattern),
                 Booking.phone.ilike(pattern),
                 Booking.booking_no.ilike(pattern),
+                Booking.location.ilike(pattern),
             )
         )
 

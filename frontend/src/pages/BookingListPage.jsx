@@ -63,7 +63,7 @@ export function BookingListPage() {
             <input
               className="input"
               type="search"
-              placeholder="Search customer name or phone..."
+              placeholder="Search customer, phone or venue..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
