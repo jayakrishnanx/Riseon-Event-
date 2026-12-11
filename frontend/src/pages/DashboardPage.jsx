@@ -34,6 +34,12 @@ export function DashboardPage() {
       const res = await api.getDashboard();
       setData(res);
       setCachedData("dashboard", res);
+      if (!getCachedData("bookings:||") || getCachedAge("bookings:||") > 60000) {
+        void api
+          .listBookings()
+          .then((list) => setCachedData("bookings:||", list))
+          .catch(() => {});
+      }
     } catch (err) {
       if (!cached) setError(err.message || "Failed to load dashboard.");
     } finally {

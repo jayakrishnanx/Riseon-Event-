@@ -1,5 +1,5 @@
 from datetime import date, time
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 
 from app.auth import get_current_owner
 from app.config import Settings, get_settings
@@ -72,6 +72,7 @@ def list_bookings(
 @router.post("/bookings", response_model=BookingDetailResponse, status_code=status.HTTP_201_CREATED)
 def create_booking(
     payload: BookingCreate,
+    request: Request,
     background_tasks: BackgroundTasks,
     store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
@@ -96,7 +97,12 @@ def create_booking(
         advance_paid_on=payload.advance_paid_on,
         advance_note=payload.advance_note,
     )
-    schedule_backup_after_change(background_tasks, store, settings)
+    schedule_backup_after_change(
+        background_tasks,
+        store,
+        settings,
+        defer=(request.headers.get("x-defer-backup") == "1"),
+    )
     summary = serialize_booking_summary(booking)
     return BookingDetailResponse(
         **summary.model_dump(),
@@ -122,6 +128,7 @@ def get_booking(
 def update_booking(
     booking_id: int,
     payload: BookingUpdate,
+    request: Request,
     background_tasks: BackgroundTasks,
     store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
@@ -148,7 +155,12 @@ def update_booking(
             cleaned_updates[field] = value
 
     booking = store.update_booking(booking_id, cleaned_updates)
-    schedule_backup_after_change(background_tasks, store, settings)
+    schedule_backup_after_change(
+        background_tasks,
+        store,
+        settings,
+        defer=(request.headers.get("x-defer-backup") == "1"),
+    )
     summary = serialize_booking_summary(booking)
     return BookingDetailResponse(
         **summary.model_dump(),
@@ -159,6 +171,7 @@ def update_booking(
 @router.delete("/bookings/{booking_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_booking(
     booking_id: int,
+    request: Request,
     background_tasks: BackgroundTasks,
     store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
@@ -166,7 +179,12 @@ def delete_booking(
 ) -> None:
     _get_booking_or_404(store, booking_id)
     store.delete_booking(booking_id)
-    schedule_backup_after_change(background_tasks, store, settings)
+    schedule_backup_after_change(
+        background_tasks,
+        store,
+        settings,
+        defer=(request.headers.get("x-defer-backup") == "1"),
+    )
 
 
 @router.get("/bookings/{booking_id}/payments", response_model=list[PaymentResponse])
@@ -187,6 +205,7 @@ def list_booking_payments(
 def add_booking_payment(
     booking_id: int,
     payload: PaymentCreate,
+    request: Request,
     background_tasks: BackgroundTasks,
     store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
@@ -200,13 +219,19 @@ def add_booking_payment(
         paid_on=payload.paid_on,
         note=payload.note,
     )
-    schedule_backup_after_change(background_tasks, store, settings)
+    schedule_backup_after_change(
+        background_tasks,
+        store,
+        settings,
+        defer=(request.headers.get("x-defer-backup") == "1"),
+    )
     return PaymentResponse.model_validate(payment)
 
 
 @router.delete("/payments/{payment_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_payment(
     payment_id: int,
+    request: Request,
     background_tasks: BackgroundTasks,
     store: StorageBackend = Depends(get_store),
     settings: Settings = Depends(get_settings),
@@ -218,4 +243,9 @@ def delete_payment(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Payment not found",
         )
-    schedule_backup_after_change(background_tasks, store, settings)
+    schedule_backup_after_change(
+        background_tasks,
+        store,
+        settings,
+        defer=(request.headers.get("x-defer-backup") == "1"),
+    )

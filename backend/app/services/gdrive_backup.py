@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import io
 import json
@@ -8,6 +9,7 @@ import re
 import sqlite3
 import tempfile
 import threading
+import time as time_mod
 from urllib.parse import urlencode
 import uuid
 import httpx
@@ -23,6 +25,33 @@ from app.services.storage import FirestoreStore, SqlStore, StorageBackend, as_st
 
 logger = logging.getLogger(__name__)
 _backup_lock = threading.Lock()
+_ORIGINAL_HTTPX_CLIENT = httpx.Client
+_GDRIVE_HTTP_LOCK = threading.Lock()
+_SHARED_GDRIVE_CLIENT: httpx.Client | None = None
+_DRIVE_ACCESS_TOKEN_CACHE: dict[tuple[str, str], tuple[str, float]] = {}
+
+
+@contextmanager
+def _gdrive_http_client(http_client: httpx.Client | None = None, timeout: float = 30.0):
+    global _SHARED_GDRIVE_CLIENT
+    if http_client is not None:
+        yield http_client
+        return
+    if httpx.Client is _ORIGINAL_HTTPX_CLIENT:
+        if _SHARED_GDRIVE_CLIENT is None or _SHARED_GDRIVE_CLIENT.is_closed:
+            with _GDRIVE_HTTP_LOCK:
+                if _SHARED_GDRIVE_CLIENT is None or _SHARED_GDRIVE_CLIENT.is_closed:
+                    _SHARED_GDRIVE_CLIENT = _ORIGINAL_HTTPX_CLIENT(
+                        timeout=timeout,
+                        limits=httpx.Limits(
+                            max_keepalive_connections=6,
+                            max_connections=12,
+                        ),
+                    )
+        yield _SHARED_GDRIVE_CLIENT
+        return
+    with httpx.Client(timeout=timeout) as patched_client:
+        yield patched_client
 IST_TZ = timezone(timedelta(hours=5, minutes=30))
 EXCEL_MIME_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -426,6 +455,14 @@ def _refresh_access_token(
     client_secret: str,
     client: httpx.Client,
 ) -> str:
+    cache_key = (client_id.strip(), refresh_token)
+    if httpx.Client is _ORIGINAL_HTTPX_CLIENT:
+        now = time_mod.time()
+        with _GDRIVE_HTTP_LOCK:
+            cached = _DRIVE_ACCESS_TOKEN_CACHE.get(cache_key)
+            if cached and cached[1] > now:
+                return cached[0]
+
     res = client.post(
         GOOGLE_TOKEN_URL,
         data={
@@ -436,9 +473,17 @@ def _refresh_access_token(
         },
     )
     res.raise_for_status()
-    access_token = res.json().get("access_token")
+    body = res.json()
+    access_token = body.get("access_token")
     if not access_token:
         raise RuntimeError("Failed to refresh Google Drive access token")
+    if httpx.Client is _ORIGINAL_HTTPX_CLIENT:
+        expires_in = int(body.get("expires_in", 3600))
+        with _GDRIVE_HTTP_LOCK:
+            _DRIVE_ACCESS_TOKEN_CACHE[cache_key] = (
+                access_token,
+                time_mod.time() + max(60, expires_in - 120),
+            )
     return access_token
 
 
@@ -449,6 +494,9 @@ def _ensure_drive_folder(
     existing_folder_name: str | None,
     client: httpx.Client,
 ) -> tuple[str, str]:
+    if existing_folder_id and existing_folder_name:
+        return existing_folder_id, existing_folder_name
+
     headers = {"Authorization": f"Bearer {access_token}"}
     if existing_folder_id:
         check = client.get(
@@ -702,47 +750,46 @@ def run_google_drive_backup(
 
     snapshot_bytes, filename, mime_type = create_database_snapshot(store, settings)
 
-    close_client = http_client is None
-    client = http_client or httpx.Client(timeout=30.0)
     try:
-        access_token = _refresh_access_token(
-            refresh_token=cfg.google_refresh_token,
-            client_id=client_id,
-            client_secret=client_secret,
-            client=client,
-        )
-        folder_id, folder_name = _ensure_drive_folder(
-            access_token=access_token,
-            existing_folder_id=cfg.drive_folder_id,
-            existing_folder_name=cfg.drive_folder_name,
-            client=client,
-        )
-        uploaded = _upload_multipart_file(
-            access_token=access_token,
-            folder_id=folder_id,
-            filename=filename,
-            file_bytes=snapshot_bytes,
-            client=client,
-            mime_type=mime_type,
-        )
-        _prune_old_backups(
-            access_token=access_token,
-            folder_id=folder_id,
-            keep_count=settings.google_backup_keep_count,
-            client=client,
-        )
+        with _gdrive_http_client(http_client=http_client, timeout=30.0) as client:
+            access_token = _refresh_access_token(
+                refresh_token=cfg.google_refresh_token,
+                client_id=client_id,
+                client_secret=client_secret,
+                client=client,
+            )
+            folder_id, folder_name = _ensure_drive_folder(
+                access_token=access_token,
+                existing_folder_id=cfg.drive_folder_id,
+                existing_folder_name=cfg.drive_folder_name,
+                client=client,
+            )
+            uploaded = _upload_multipart_file(
+                access_token=access_token,
+                folder_id=folder_id,
+                filename=filename,
+                file_bytes=snapshot_bytes,
+                client=client,
+                mime_type=mime_type,
+            )
+            _prune_old_backups(
+                access_token=access_token,
+                folder_id=folder_id,
+                keep_count=settings.google_backup_keep_count,
+                client=client,
+            )
 
-        return store.update_backup_config(
-            settings,
-            {
-                "drive_folder_id": folder_id,
-                "drive_folder_name": folder_name,
-                "last_backup_at": datetime.now(timezone.utc),
-                "last_backup_status": "success",
-                "last_backup_file": uploaded.get("name", filename),
-                "last_backup_error": None,
-            },
-        )
+            return store.update_backup_config(
+                settings,
+                {
+                    "drive_folder_id": folder_id,
+                    "drive_folder_name": folder_name,
+                    "last_backup_at": datetime.now(timezone.utc),
+                    "last_backup_status": "success",
+                    "last_backup_file": uploaded.get("name", filename),
+                    "last_backup_error": None,
+                },
+            )
     except Exception as exc:
         store.update_backup_config(
             settings,
@@ -753,9 +800,6 @@ def run_google_drive_backup(
             },
         )
         raise
-    finally:
-        if close_client:
-            client.close()
 
 
 def run_due_backup_if_needed(
@@ -843,9 +887,15 @@ def run_immediate_backup_task(
 
 
 def schedule_backup_after_change(
-    background_tasks, db_or_store: Session | StorageBackend, settings: Settings
+    background_tasks,
+    db_or_store: Session | StorageBackend,
+    settings: Settings,
+    *,
+    defer: bool = False,
 ) -> None:
     """Run or queue an immediate Google Drive backup after a DB write."""
+    if defer:
+        return
     store = as_store(db_or_store)
     db_engine = store.db.get_bind() if isinstance(store, SqlStore) else None
     if settings.is_serverless:

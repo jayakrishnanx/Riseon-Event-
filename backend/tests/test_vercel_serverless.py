@@ -158,3 +158,29 @@ def test_serverless_synchronous_gdrive_backup(
     )
     assert res.status_code == 201
     assert any("/upload/drive/v3/files" in c for c in calls)
+
+    # Deferred booking save skips blocking Drive upload; background auto-sync triggers it.
+    calls.clear()
+    deferred_res = client.post(
+        "/api/bookings",
+        json={
+            "customer_name": "Fast Booking",
+            "phone": "9876543212",
+            "event_date": "2026-12-29",
+            "start_time": "10:00:00",
+            "end_time": "14:00:00",
+            "location": "Kochi",
+            "services": "Sound",
+            "total_amount": 12000,
+            "status": "Confirmed",
+            "advance_amount": 1000,
+        },
+        headers={**auth_headers, "X-Defer-Backup": "1"},
+    )
+    assert deferred_res.status_code == 201
+    assert not any("/upload/drive/v3/files" in c for c in calls)
+
+    sync_res = client.post("/api/backup/google/auto-sync", headers=auth_headers)
+    assert sync_res.status_code == 200
+    assert sync_res.json() == {"backed_up": True}
+    assert any("/upload/drive/v3/files" in c for c in calls)

@@ -123,10 +123,33 @@ export class ApiError extends Error {
   }
 }
 
+function triggerBackgroundAutoBackup() {
+  const token = getStoredToken();
+  if (!token) return;
+  try {
+    void fetch("/api/backup/google/auto-sync", {
+      method: "POST",
+      keepalive: true,
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }).catch(() => {});
+  } catch {
+    // ignore background sync failures
+  }
+}
+
 async function request(path, options = {}, skipUnauthorized = false) {
+  const method = (options.method || "GET").toUpperCase();
+  const isDataMutation =
+    method !== "GET" &&
+    !path.startsWith("/api/auth/") &&
+    !path.startsWith("/api/backup/") &&
+    !path.endsWith("/preview");
   const token = getStoredToken();
   const headers = {
     "Content-Type": "application/json",
+    ...(isDataMutation ? { "X-Defer-Backup": "1" } : {}),
     ...(options.headers || {}),
   };
   if (token) {
@@ -148,9 +171,11 @@ async function request(path, options = {}, skipUnauthorized = false) {
     if (onUnauthorized) onUnauthorized();
   }
 
-  const method = (options.method || "GET").toUpperCase();
   if (res.ok && method !== "GET" && !skipUnauthorized) {
     clearReadCache();
+    if (isDataMutation) {
+      triggerBackgroundAutoBackup();
+    }
   }
 
   if (res.status === 204) return null;

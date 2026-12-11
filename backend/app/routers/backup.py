@@ -19,9 +19,10 @@ from app.services.gdrive_backup import (
     resolve_drive_folder_name,
     resolve_google_client_creds,
     run_google_drive_backup,
+    run_immediate_backup_task,
     verify_oauth_state,
 )
-from app.services.storage import StorageBackend, get_store
+from app.services.storage import SqlStore, StorageBackend, get_store
 
 
 router = APIRouter(prefix="/api/backup", tags=["Backup"])
@@ -231,6 +232,17 @@ def create_google_drive_folder(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Could not create Google Drive folder: {exc}",
         ) from exc
+
+
+@router.post("/google/auto-sync")
+def trigger_auto_backup_sync(
+    store: StorageBackend = Depends(get_store),
+    settings: Settings = Depends(get_settings),
+    _owner=Depends(get_current_owner),
+) -> dict[str, bool]:
+    db_engine = store.db.get_bind() if isinstance(store, SqlStore) else None
+    backed_up = run_immediate_backup_task(db_engine, settings)
+    return {"backed_up": backed_up}
 
 
 @router.post("/google/now", response_model=GoogleBackupStatusResponse)

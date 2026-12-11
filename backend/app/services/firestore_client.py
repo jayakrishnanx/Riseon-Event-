@@ -13,9 +13,17 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 _TOKEN_LOCK = threading.Lock()
 _TOKEN_CACHE: dict[tuple[str, str], tuple[str, float]] = {}
 
+_COLL_LOCK = threading.Lock()
+_COLL_CACHE: dict[tuple[str, str, str], tuple[dict[str, dict[str, Any]], float]] = {}
+_COLL_CACHE_TTL_SECONDS = 20.0
+
 _ORIGINAL_HTTPX_CLIENT = httpx.Client
 _CLIENT_LOCK = threading.Lock()
 _SHARED_HTTP_CLIENT: httpx.Client | None = None
+
+
+def _can_use_live_cache() -> bool:
+    return httpx.Client is _ORIGINAL_HTTPX_CLIENT
 
 
 @contextmanager
@@ -157,31 +165,49 @@ class FirestoreRestClient:
         return {"Authorization": f"Bearer {self._get_access_token(client)}"}
 
     def next_sequence(self, counter_name: str) -> int:
+        return self.next_sequences_batch([counter_name])[0]
+
+    def next_sequences_batch(self, counter_names: list[str]) -> list[int]:
+        if not counter_names:
+            return []
+        writes = [
+            {
+                "transform": {
+                    "document": f"{self.doc_name_prefix}/counters/{counter_name}",
+                    "fieldTransforms": [
+                        {
+                            "fieldPath": "seq",
+                            "increment": {"integerValue": "1"},
+                        }
+                    ],
+                }
+            }
+            for counter_name in counter_names
+        ]
         with _firestore_http_client() as client:
             res = client.post(
                 f"{self.docs_base}:commit",
                 headers=self._headers(client),
-                json={
-                    "writes": [
-                        {
-                            "transform": {
-                                "document": f"{self.doc_name_prefix}/counters/{counter_name}",
-                                "fieldTransforms": [
-                                    {
-                                        "fieldPath": "seq",
-                                        "increment": {"integerValue": "1"},
-                                    }
-                                ],
-                            }
-                        }
-                    ]
-                },
+                json={"writes": writes},
             )
             res.raise_for_status()
             data = res.json()
-            return int(data["writeResults"][0]["transformResults"][0]["integerValue"])
+            return [
+                int(result["transformResults"][0]["integerValue"])
+                for result in data["writeResults"]
+            ]
 
     def get_doc(self, collection: str, doc_id: str | int) -> dict[str, Any] | None:
+        doc_key = str(doc_id)
+        if _can_use_live_cache():
+            cache_key = (self.project_id, self.database_id, collection)
+            now = time_mod.time()
+            with _COLL_LOCK:
+                cached = _COLL_CACHE.get(cache_key)
+                if cached and cached[1] > now:
+                    found = cached[0].get(doc_key)
+                    return dict(found) if found is not None else None
+
         with _firestore_http_client() as client:
             res = client.get(
                 f"{self.docs_base}/{collection}/{doc_id}",
@@ -190,9 +216,25 @@ class FirestoreRestClient:
             if res.status_code == 404:
                 return None
             res.raise_for_status()
-            return _decode_document(res.json())
+            decoded = _decode_document(res.json())
+            if _can_use_live_cache():
+                cache_key = (self.project_id, self.database_id, collection)
+                now = time_mod.time()
+                with _COLL_LOCK:
+                    cached = _COLL_CACHE.get(cache_key)
+                    if cached and cached[1] > now:
+                        cached[0][doc_key] = dict(decoded)
+            return decoded
 
     def list_docs(self, collection: str) -> list[dict[str, Any]]:
+        if _can_use_live_cache():
+            cache_key = (self.project_id, self.database_id, collection)
+            now = time_mod.time()
+            with _COLL_LOCK:
+                cached = _COLL_CACHE.get(cache_key)
+                if cached and cached[1] > now:
+                    return [dict(item) for item in cached[0].values()]
+
         docs: list[dict[str, Any]] = []
         page_token: str | None = None
         with _firestore_http_client() as client:
@@ -207,7 +249,8 @@ class FirestoreRestClient:
                     headers=headers,
                 )
                 if res.status_code == 404:
-                    return []
+                    docs = []
+                    break
                 res.raise_for_status()
                 body = res.json()
                 for item in body.get("documents", []):
@@ -215,6 +258,19 @@ class FirestoreRestClient:
                 page_token = body.get("nextPageToken")
                 if not page_token:
                     break
+        if _can_use_live_cache():
+            cache_key = (self.project_id, self.database_id, collection)
+            by_id = {
+                str(d.get("id")): dict(d)
+                for d in docs
+                if d.get("id") is not None
+            }
+            if len(by_id) == len(docs):
+                with _COLL_LOCK:
+                    _COLL_CACHE[cache_key] = (
+                        by_id,
+                        time_mod.time() + _COLL_CACHE_TTL_SECONDS,
+                    )
         return docs
 
     def set_doc(
@@ -227,7 +283,16 @@ class FirestoreRestClient:
                 json={"fields": _encode_fields(data)},
             )
             res.raise_for_status()
-            return _decode_document(res.json()) if res.text else dict(data)
+            result = _decode_document(res.json()) if res.text else dict(data)
+        if _can_use_live_cache():
+            cache_key = (self.project_id, self.database_id, collection)
+            doc_key = str(doc_id)
+            now = time_mod.time()
+            with _COLL_LOCK:
+                cached = _COLL_CACHE.get(cache_key)
+                if cached and cached[1] > now:
+                    cached[0][doc_key] = dict(result)
+        return result
 
     def delete_doc(self, collection: str, doc_id: str | int) -> None:
         with _firestore_http_client() as client:
@@ -237,3 +302,10 @@ class FirestoreRestClient:
             )
             if res.status_code != 404:
                 res.raise_for_status()
+        if _can_use_live_cache():
+            cache_key = (self.project_id, self.database_id, collection)
+            doc_key = str(doc_id)
+            with _COLL_LOCK:
+                cached = _COLL_CACHE.get(cache_key)
+                if cached:
+                    cached[0].pop(doc_key, None)

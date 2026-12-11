@@ -1,24 +1,32 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { api } from "../api/client";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { api, getCachedData, setCachedData } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { formatDate, formatINR, formatTime } from "../utils/format";
 import { shareOrDownloadPdf, triggerBlobDownload } from "../utils/pdfShare";
 
 export function BookingDetailPage() {
   const { id } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
 
-  const [booking, setBooking] = useState(null);
+  const initialBooking =
+    location.state?.booking || getCachedData(`booking:${id}`) || null;
+  const isJustCreated = Boolean(location.state?.isNew && location.state?.booking);
+
+  const [booking, setBooking] = useState(initialBooking);
   const [agreements, setAgreements] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialBooking);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const [confirmAction, setConfirmAction] = useState(null); // "cancel" | "delete" | { type: "delete_payment", payment }
 
   const loadData = useCallback(async () => {
-    setLoading(true);
+    const cached = getCachedData(`booking:${id}`);
+    if (!cached && !initialBooking) {
+      setLoading(true);
+    }
     setError("");
     try {
       const [b, ags] = await Promise.all([
@@ -26,17 +34,24 @@ export function BookingDetailPage() {
         api.listAgreements(id),
       ]);
       setBooking(b);
+      setCachedData(`booking:${id}`, b);
       setAgreements(ags || []);
     } catch (err) {
-      setError(err.message || "Failed to load booking.");
+      if (!cached && !initialBooking) {
+        setError(err.message || "Failed to load booking.");
+      }
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, initialBooking]);
 
   useEffect(() => {
+    if (isJustCreated) {
+      setLoading(false);
+      return;
+    }
     void loadData();
-  }, [loadData]);
+  }, [isJustCreated, loadData]);
 
   const handleConfirmAction = async () => {
     if (!booking) return;

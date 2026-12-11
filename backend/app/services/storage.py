@@ -877,12 +877,16 @@ class FirestoreStore:
         return results
 
     def get_booking(self, booking_id: int) -> BookingRecord | None:
-        doc = self.client.get_doc("bookings", booking_id)
-        if doc is None:
-            return None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            doc_fut = pool.submit(self.client.get_doc, "bookings", booking_id)
+            pay_fut = pool.submit(self.client.list_docs, "payments")
+            doc = doc_fut.result()
+            if doc is None:
+                return None
+            pay_docs = pay_fut.result()
         payments = [
             self._to_payment(p)
-            for p in self.client.list_docs("payments")
+            for p in pay_docs
             if int(p["booking_id"]) == booking_id
         ]
         payments.sort(key=lambda p: (p.paid_on, p.id), reverse=True)
@@ -909,7 +913,15 @@ class FirestoreStore:
         advance_paid_on: date | None,
         advance_note: str | None,
     ) -> BookingRecord:
-        booking_id = self.client.next_sequence("bookings")
+        has_advance = advance_amount > 0
+        if has_advance:
+            booking_id, payment_id = self.client.next_sequences_batch(
+                ["bookings", "payments"]
+            )
+        else:
+            booking_id = self.client.next_sequence("bookings")
+            payment_id = None
+
         now = datetime.now(timezone.utc)
         doc = {
             "id": booking_id,
@@ -929,19 +941,26 @@ class FirestoreStore:
             "notes": notes,
             "created_at": now.isoformat(),
         }
-        self.client.set_doc("bookings", booking_id, doc)
 
         payments: list[PaymentRecord] = []
-        if advance_amount > 0:
-            payments.append(
-                self.add_payment(
-                    booking_id,
-                    amount=advance_amount,
-                    method=advance_method,
-                    paid_on=advance_paid_on or date.today(),
-                    note=(advance_note or "Advance payment").strip(),
-                )
-            )
+        if has_advance and payment_id is not None:
+            payment_doc = {
+                "id": payment_id,
+                "booking_id": booking_id,
+                "amount": round(advance_amount, 2),
+                "method": advance_method,
+                "paid_on": (advance_paid_on or date.today()).isoformat(),
+                "note": (advance_note or "Advance payment").strip(),
+            }
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                b_fut = pool.submit(self.client.set_doc, "bookings", booking_id, doc)
+                p_fut = pool.submit(self.client.set_doc, "payments", payment_id, payment_doc)
+                b_fut.result()
+                p_fut.result()
+            payments.append(self._to_payment(payment_doc))
+        else:
+            self.client.set_doc("bookings", booking_id, doc)
+
         return self._to_booking(doc, payments)
 
     def update_booking(

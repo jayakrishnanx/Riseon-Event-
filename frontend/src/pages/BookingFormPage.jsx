@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api } from "../api/client";
+import { api, getCachedAge, getCachedData, setCachedData } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { DateInput } from "../components/DateInput";
 import {
@@ -113,7 +113,7 @@ export function BookingFormPage() {
     try {
       const total = Number(totalAmount);
       if (isEdit) {
-        await api.updateBooking(id, {
+        const updated = await api.updateBooking(id, {
           customer_name: customerName.trim(),
           phone: phone.trim(),
           event_date: eventDate,
@@ -128,7 +128,8 @@ export function BookingFormPage() {
           workers_names: workersNames.trim() || null,
           notes: notes.trim() || null,
         });
-        navigate(`/bookings/${id}`, { replace: true });
+        setCachedData(`booking:${updated.id}`, updated);
+        navigate(`/bookings/${id}`, { replace: true, state: { booking: updated } });
       } else {
         const adv = Number(advanceAmount || "0");
         const created = await api.createBooking({
@@ -150,7 +151,11 @@ export function BookingFormPage() {
           advance_paid_on: getTodayISO(),
           advance_note: "Advance payment",
         });
-        navigate(`/bookings/${created.id}`, { replace: true });
+        setCachedData(`booking:${created.id}`, created);
+        navigate(`/bookings/${created.id}`, {
+          replace: true,
+          state: { booking: created, isNew: true },
+        });
       }
     } catch (err) {
       setSubmitError(err.message || "Could not save booking.");
@@ -170,14 +175,33 @@ export function BookingFormPage() {
     setSaving(true);
     setSubmitError("");
     try {
-      const conflictRes = await api.checkConflicts({
-        date: eventDate,
-        start: `${startTime}:00`,
-        end: `${endTime}:00`,
-        excludeId: id,
-      });
-      if (conflictRes.has_conflict && conflictRes.conflicts.length > 0) {
-        const lines = conflictRes.conflicts
+      const cachedBookings = getCachedData("bookings:||");
+      let conflicts = [];
+      if (cachedBookings && getCachedAge("bookings:||") < 120000) {
+        const startFull = `${startTime}:00`;
+        const endFull = `${endTime}:00`;
+        conflicts = cachedBookings.filter(
+          (b) =>
+            b.event_date === eventDate &&
+            b.status !== "Cancelled" &&
+            b.start_time < endFull &&
+            b.end_time > startFull &&
+            (!id || String(b.id) !== String(id))
+        );
+      } else {
+        const conflictRes = await api.checkConflicts({
+          date: eventDate,
+          start: `${startTime}:00`,
+          end: `${endTime}:00`,
+          excludeId: id,
+        });
+        if (conflictRes.has_conflict) {
+          conflicts = conflictRes.conflicts || [];
+        }
+      }
+
+      if (conflicts.length > 0) {
+        const lines = conflicts
           .map(
             (c) =>
               `• ${c.booking_no}: ${c.customer_name} (${formatTime(

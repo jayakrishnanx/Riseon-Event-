@@ -45,6 +45,7 @@ def test_agreement_preview_save_versions_and_pdf_content(
     defaults = client.get(f"/api/bookings/{bid}/agreement/defaults", headers=auth_headers)
     assert defaults.status_code == 200
     assert defaults.json()["duration"] == "4 hours"
+    assert len(defaults.json()["services_groups"]) == 1
 
     payload = {
         "services_groups": [
