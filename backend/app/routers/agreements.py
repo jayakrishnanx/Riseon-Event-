@@ -198,9 +198,12 @@ def save_agreement_version(
     )
 
     output_dir = settings.resolved_agreements_dir
-    output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / f"{booking.booking_no}_v{next_version}.pdf"
-    output_path.write_bytes(pdf_bytes)
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(pdf_bytes)
+    except OSError:
+        pass
 
     stored_form_data = {
         "services_groups": [g.model_dump() for g in payload.services_groups],
@@ -249,6 +252,7 @@ def list_agreements(
 def download_agreement_pdf(
     agreement_id: int,
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
     _owner: Owner = Depends(get_current_owner),
 ):
     agreement = db.query(Agreement).filter(Agreement.id == agreement_id).first()
@@ -258,15 +262,44 @@ def download_agreement_pdf(
             detail="Agreement version not found",
         )
     booking = db.query(Booking).filter(Booking.id == agreement.booking_id).first()
+    prefix = booking.booking_no if booking else f"Booking_{agreement.booking_id}"
+    filename = f"{prefix}_Agreement_v{agreement.version}.pdf"
     pdf_path = Path(agreement.pdf_path)
-    if not pdf_path.exists():
+    if pdf_path.exists():
+        return FileResponse(
+            path=str(pdf_path),
+            media_type="application/pdf",
+            filename=filename,
+        )
+
+    # Serverless/ephemeral hosts do not keep local files across invocations; rebuild from saved data.
+    if booking is None or not isinstance(agreement.form_data, dict):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Agreement PDF file not found",
         )
-    prefix = booking.booking_no if booking else f"Booking_{agreement.booking_id}"
-    return FileResponse(
-        path=str(pdf_path),
+    saved = agreement.form_data
+    advance_paid = saved.get("advance_paid")
+    if advance_paid is None:
+        advance_paid, _ = calculate_paid_and_balance(booking)
+    pdf_bytes, _, _ = render_agreement_pdf_bytes(
+        letterhead_path=settings.resolved_letterhead_path,
+        fixed_terms_path=settings.resolved_fixed_terms_path,
+        fonts_dir=settings.resolved_fonts_dir,
+        booking_no=booking.booking_no,
+        customer_name=booking.customer_name,
+        phone=booking.phone,
+        event_date_display=booking.event_date.strftime("%d %b %Y"),
+        venue=booking.location,
+        services_groups=saved.get("services_groups", []),
+        duration=saved.get("duration", ""),
+        payment_rows=saved.get("payment_rows", []),
+        client_provided_items=saved.get("client_provided_items", []),
+        travel_note=saved.get("travel_note", ""),
+        advance_paid=float(advance_paid),
+    )
+    return Response(
+        content=pdf_bytes,
         media_type="application/pdf",
-        filename=f"{prefix}_Agreement_v{agreement.version}.pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

@@ -1,4 +1,5 @@
 from datetime import date, time
+import uuid
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
@@ -112,7 +113,7 @@ def create_booking_with_advance(
     advance_note: str | None,
 ) -> Booking:
     booking = Booking(
-        booking_no="TEMP",
+        booking_no=f"TMP-{uuid.uuid4().hex[:12]}",
         customer_name=customer_name,
         phone=phone,
         event_date=event_date,

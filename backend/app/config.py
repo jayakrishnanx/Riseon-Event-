@@ -1,16 +1,19 @@
 from functools import lru_cache
+import os
 from pathlib import Path
+import tempfile
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_SQLITE_URL = f"sqlite:///{(BASE_DIR / 'riseon.db').as_posix()}"
 
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables and .env."""
 
     app_name: str = "Riseon Event Planners"
-    database_url: str = f"sqlite:///{(BASE_DIR / 'riseon.db').as_posix()}"
+    database_url: str = DEFAULT_SQLITE_URL
 
     owner_username: str = "owner"
     owner_password: str = "riseon123"
@@ -39,6 +42,17 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    def model_post_init(self, __context) -> None:
+        # Support Vercel Marketplace Postgres integrations that inject POSTGRES_URL.
+        if self.database_url in (DEFAULT_SQLITE_URL, "sqlite:///./riseon.db"):
+            fallback_pg = os.getenv("POSTGRES_URL") or os.getenv("POSTGRES_PRISMA_URL")
+            if fallback_pg and fallback_pg.strip():
+                self.database_url = fallback_pg.strip()
+
+    @property
+    def is_serverless(self) -> bool:
+        return bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+
     @property
     def cors_origins_list(self) -> list[str]:
         if self.cors_origins.strip() == "*":
@@ -55,6 +69,8 @@ class Settings(BaseSettings):
 
     @property
     def resolved_agreements_dir(self) -> Path:
+        if self.is_serverless and self.agreements_dir == "./generated_agreements":
+            return Path(tempfile.gettempdir()) / "riseon_generated_agreements"
         return self.resolve_path(self.agreements_dir)
 
     @property

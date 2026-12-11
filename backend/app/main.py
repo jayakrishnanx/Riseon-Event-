@@ -1,7 +1,8 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+import threading
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -21,27 +22,44 @@ from app.services.gdrive_backup import google_backup_scheduler_loop
 
 settings = get_settings()
 FRONTEND_DIST_DIR = (BASE_DIR.parent / "frontend" / "dist").resolve()
+_init_lock = threading.Lock()
+_db_initialized = False
+
+
+def ensure_app_initialized() -> None:
+    """Create tables and default owner idempotently across cold starts."""
+    global _db_initialized
+    if _db_initialized:
+        return
+    with _init_lock:
+        if _db_initialized:
+            return
+        Base.metadata.create_all(bind=engine)
+        ensure_sqlite_columns(engine)
+        db = SessionLocal()
+        try:
+            ensure_owner_account(db, settings)
+        finally:
+            db.close()
+        _db_initialized = True
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    ensure_sqlite_columns(engine)
-    db = SessionLocal()
-    try:
-        ensure_owner_account(db, settings)
-    finally:
-        db.close()
+    ensure_app_initialized()
 
-    scheduler_task = asyncio.create_task(
-        google_backup_scheduler_loop(SessionLocal, settings)
-    )
+    scheduler_task = None
+    if not settings.is_serverless:
+        scheduler_task = asyncio.create_task(
+            google_backup_scheduler_loop(SessionLocal, settings)
+        )
     try:
         yield
     finally:
-        scheduler_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await scheduler_task
+        if scheduler_task is not None:
+            scheduler_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await scheduler_task
 
 
 app = FastAPI(
@@ -59,6 +77,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def _ensure_initialized_middleware(request: Request, call_next):
+    ensure_app_initialized()
+    return await call_next(request)
 
 app.include_router(auth_router.router)
 app.include_router(dashboard_router.router)

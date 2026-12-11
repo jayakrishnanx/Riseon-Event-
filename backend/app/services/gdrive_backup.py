@@ -14,7 +14,7 @@ import jwt
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
-from app.models import BackupConfig
+from app.models import Agreement, BackupConfig, Booking, Payment, Quotation
 
 
 logger = logging.getLogger(__name__)
@@ -104,6 +104,109 @@ def create_sqlite_snapshot_bytes(db_file: Path) -> bytes:
         return tmp_path.read_bytes()
     finally:
         tmp_path.unlink(missing_ok=True)
+
+
+def create_json_snapshot_bytes(db: Session) -> bytes:
+    """Export all bookings, payments, agreements, and quotations as UTF-8 JSON."""
+    bookings = db.query(Booking).order_by(Booking.id.asc()).all()
+    payments = db.query(Payment).order_by(Payment.id.asc()).all()
+    agreements = db.query(Agreement).order_by(Agreement.id.asc()).all()
+    quotations = db.query(Quotation).order_by(Quotation.id.asc()).all()
+    cfg = db.query(BackupConfig).first()
+
+    payload = {
+        "app": "Riseon Event Planners",
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "bookings": [
+            {
+                "id": b.id,
+                "booking_no": b.booking_no,
+                "customer_name": b.customer_name,
+                "phone": b.phone,
+                "event_date": b.event_date.isoformat(),
+                "start_time": b.start_time.isoformat(),
+                "end_time": b.end_time.isoformat(),
+                "location": b.location,
+                "services": b.services,
+                "total_amount": float(b.total_amount),
+                "status": b.status,
+                "light_sound_team_name": b.light_sound_team_name,
+                "dj_artist_name": b.dj_artist_name,
+                "workers_names": b.workers_names,
+                "notes": b.notes,
+                "created_at": b.created_at.isoformat() if b.created_at else None,
+            }
+            for b in bookings
+        ],
+        "payments": [
+            {
+                "id": p.id,
+                "booking_id": p.booking_id,
+                "amount": float(p.amount),
+                "method": p.method,
+                "paid_on": p.paid_on.isoformat(),
+                "note": p.note,
+            }
+            for p in payments
+        ],
+        "agreements": [
+            {
+                "id": a.id,
+                "booking_id": a.booking_id,
+                "version": a.version,
+                "form_data": a.form_data,
+                "created_at": a.created_at.isoformat() if a.created_at else None,
+            }
+            for a in agreements
+        ],
+        "quotations": [
+            {
+                "id": q.id,
+                "quotation_no": q.quotation_no,
+                "booking_id": q.booking_id,
+                "to_name": q.to_name,
+                "from_name": q.from_name,
+                "sections": q.sections,
+                "total_label": q.total_label,
+                "total_amount": float(q.total_amount),
+                "note": q.note,
+                "created_at": q.created_at.isoformat() if q.created_at else None,
+            }
+            for q in quotations
+        ],
+        "backup_settings": (
+            {
+                "google_email": cfg.google_email,
+                "drive_folder_id": cfg.drive_folder_id,
+                "drive_folder_name": cfg.drive_folder_name,
+                "auto_backup_enabled": cfg.auto_backup_enabled,
+                "backup_interval_hours": cfg.backup_interval_hours,
+            }
+            if cfg
+            else None
+        ),
+    }
+    return json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+
+
+def create_database_snapshot(db: Session, settings: Settings) -> tuple[bytes, str, str]:
+    """Return (snapshot_bytes, filename, media_type) for SQLite or external DBs."""
+    db.commit()
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    db_file = settings.sqlite_db_file
+    if db_file is not None and db_file.exists():
+        return (
+            create_sqlite_snapshot_bytes(db_file),
+            f"riseon_backup_{timestamp}.db",
+            "application/octet-stream",
+        )
+    if db_file is not None:
+        raise RuntimeError("SQLite database file not found.")
+    return (
+        create_json_snapshot_bytes(db),
+        f"riseon_backup_{timestamp}.json",
+        "application/json",
+    )
 
 
 def create_oauth_state(settings: Settings, redirect_uri: str) -> str:
@@ -354,6 +457,7 @@ def _upload_multipart_file(
     filename: str,
     file_bytes: bytes,
     client: httpx.Client,
+    mime_type: str = "application/octet-stream",
 ) -> dict:
     boundary = f"riseon_{uuid.uuid4().hex}"
     metadata = json.dumps({"name": filename, "parents": [folder_id]}).encode("utf-8")
@@ -363,7 +467,7 @@ def _upload_multipart_file(
         f"Content-Type: application/json; charset=UTF-8\r\n\r\n"
     ).encode("utf-8") + metadata + (
         f"\r\n--{boundary}\r\n"
-        f"Content-Type: application/octet-stream\r\n\r\n"
+        f"Content-Type: {mime_type}\r\n\r\n"
     ).encode("utf-8") + file_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
 
     res = client.post(
@@ -419,14 +523,7 @@ def run_google_drive_backup(
     if not client_id or not client_secret:
         raise RuntimeError("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not configured.")
 
-    db_file = settings.sqlite_db_file
-    if db_file is None or not db_file.exists():
-        raise RuntimeError("SQLite database file not found.")
-
-    db.commit()
-    snapshot_bytes = create_sqlite_snapshot_bytes(db_file)
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    filename = f"riseon_backup_{timestamp}.db"
+    snapshot_bytes, filename, mime_type = create_database_snapshot(db, settings)
 
     close_client = http_client is None
     client = http_client or httpx.Client(timeout=30.0)
@@ -449,6 +546,7 @@ def run_google_drive_backup(
             filename=filename,
             file_bytes=snapshot_bytes,
             client=client,
+            mime_type=mime_type,
         )
         _prune_old_backups(
             access_token=access_token,
@@ -559,5 +657,8 @@ def run_immediate_backup_task(
 def schedule_backup_after_change(
     background_tasks, db: Session, settings: Settings
 ) -> None:
-    """Queue an immediate background Google Drive backup after a DB write."""
-    background_tasks.add_task(run_immediate_backup_task, db.get_bind(), settings)
+    """Run or queue an immediate Google Drive backup after a DB write."""
+    if settings.is_serverless:
+        run_immediate_backup_task(db.get_bind(), settings)
+    else:
+        background_tasks.add_task(run_immediate_backup_task, db.get_bind(), settings)

@@ -1,0 +1,14 @@
+backend/.venv
+backend/tests
+backend/*.db
+backend/*.sqlite*
+backend/.env
+backend/generated_agreements
+backend/__pycache__
+**/__pycache__
+.pytest_cache
+frontend/node_modules
+frontend/dist
+frontend/.env
+Riseon_Event_Planners_Letterhead.jpg
+Riseon_Event_Services_Agreement_Updated_Foam_Sound11-v4.pdf

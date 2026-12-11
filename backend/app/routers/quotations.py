@@ -1,4 +1,5 @@
 from pathlib import Path
+import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
@@ -102,7 +103,7 @@ def create_quotation(
 
     pdf_bytes = _render_quotation(payload, settings)
     quotation = Quotation(
-        quotation_no="TEMP",
+        quotation_no=f"TMP-{uuid.uuid4().hex[:12]}",
         booking_id=payload.booking_id,
         to_name=payload.to_name,
         from_name=payload.from_name,
@@ -117,9 +118,12 @@ def create_quotation(
 
     quotation.quotation_no = f"QT-{quotation.id:04d}"
     output_dir = settings.resolved_agreements_dir / "quotations"
-    output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / f"{quotation.quotation_no}.pdf"
-    output_path.write_bytes(pdf_bytes)
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(pdf_bytes)
+    except OSError:
+        pass
     quotation.pdf_path = str(output_path)
 
     db.commit()
@@ -150,9 +154,12 @@ def update_quotation(
     pdf_bytes = _render_quotation(payload, settings)
 
     output_dir = settings.resolved_agreements_dir / "quotations"
-    output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / f"{quotation.quotation_no}.pdf"
-    output_path.write_bytes(pdf_bytes)
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(pdf_bytes)
+    except OSError:
+        pass
 
     quotation.booking_id = payload.booking_id
     quotation.to_name = payload.to_name
@@ -189,17 +196,31 @@ def delete_quotation(
 def download_quotation_pdf(
     quotation_id: int,
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
     _owner: Owner = Depends(get_current_owner),
 ):
     quotation = _get_quotation_or_404(db, quotation_id)
+    filename = f"{quotation.quotation_no}_{quotation.to_name.replace(' ', '_')}.pdf"
     pdf_path = Path(quotation.pdf_path)
-    if not pdf_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Quotation PDF file not found",
+    if pdf_path.exists():
+        return FileResponse(
+            path=str(pdf_path),
+            media_type="application/pdf",
+            filename=filename,
         )
-    return FileResponse(
-        path=str(pdf_path),
+
+    pdf_bytes = render_quotation_pdf_bytes(
+        letterhead_path=settings.resolved_letterhead_path,
+        fonts_dir=settings.resolved_fonts_dir,
+        to_name=quotation.to_name,
+        from_name=quotation.from_name,
+        sections=quotation.sections or [],
+        total_label=quotation.total_label,
+        total_amount=float(quotation.total_amount),
+        note=quotation.note,
+    )
+    return Response(
+        content=pdf_bytes,
         media_type="application/pdf",
-        filename=f"{quotation.quotation_no}_{quotation.to_name.replace(' ', '_')}.pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

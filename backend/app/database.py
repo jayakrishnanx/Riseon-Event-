@@ -10,7 +10,12 @@ class Base(DeclarativeBase):
 
 
 def normalize_database_url(database_url: str) -> str:
-    """Resolve relative SQLite file paths against backend/ so CWD never matters."""
+    """Resolve relative SQLite paths and normalize Postgres URLs for psycopg."""
+    if database_url.startswith("postgres://"):
+        return "postgresql+psycopg://" + database_url[len("postgres://"):]
+    if database_url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + database_url[len("postgresql://"):]
+
     prefix = "sqlite:///"
     if database_url.startswith(prefix) and not database_url.startswith("sqlite:///:memory:"):
         raw_path = database_url[len(prefix):]
@@ -25,10 +30,13 @@ def normalize_database_url(database_url: str) -> str:
 def create_db_engine(database_url: str):
     normalized = normalize_database_url(database_url)
     connect_args = {}
+    engine_kwargs = {"future": True}
     if normalized.startswith("sqlite"):
         connect_args["check_same_thread"] = False
+    else:
+        engine_kwargs["pool_pre_ping"] = True
 
-    engine = create_engine(normalized, connect_args=connect_args, future=True)
+    engine = create_engine(normalized, connect_args=connect_args, **engine_kwargs)
 
     if normalized.startswith("sqlite"):
         @event.listens_for(engine, "connect")
@@ -57,6 +65,8 @@ def get_db() -> Generator[Session, None, None]:
 
 def ensure_sqlite_columns(db_engine) -> None:
     """Safely add newly introduced columns on existing SQLite databases."""
+    if db_engine.dialect.name != "sqlite":
+        return
     inspector = inspect(db_engine)
     if "backup_configs" not in inspector.get_table_names():
         return

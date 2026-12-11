@@ -1,8 +1,5 @@
-from datetime import datetime
-from pathlib import Path
-import tempfile
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_owner
@@ -17,8 +14,8 @@ from app.schemas import (
 )
 from app.services.gdrive_backup import (
     build_google_auth_url,
+    create_database_snapshot,
     create_drive_folder_and_select,
-    create_sqlite_snapshot_bytes,
     exchange_code_for_tokens,
     extract_drive_folder_id,
     get_or_create_backup_config,
@@ -30,13 +27,6 @@ from app.services.gdrive_backup import (
 
 
 router = APIRouter(prefix="/api/backup", tags=["Backup"])
-
-
-def _remove_temp_file(path: str) -> None:
-    try:
-        Path(path).unlink(missing_ok=True)
-    except OSError:
-        pass
 
 
 def _serialize_status(cfg: BackupConfig, settings: Settings) -> GoogleBackupStatusResponse:
@@ -66,32 +56,23 @@ def _resolve_redirect_uri(request: Request, settings: Settings) -> str:
 
 @router.get("")
 def download_database_backup(
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     _owner: Owner = Depends(get_current_owner),
 ):
-    """Create a consistent SQLite snapshot and return it for download."""
-    db_file = settings.sqlite_db_file
-    if db_file is None or not db_file.exists():
+    """Create a consistent database snapshot (.db for SQLite, .json for Postgres)."""
+    try:
+        snapshot_bytes, filename, media_type = create_database_snapshot(db, settings)
+    except RuntimeError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="SQLite database file not found",
-        )
+            detail=str(exc),
+        ) from exc
 
-    db.commit()
-    snapshot_bytes = create_sqlite_snapshot_bytes(db_file)
-    tmp = tempfile.NamedTemporaryFile(prefix="riseon_backup_", suffix=".db", delete=False)
-    tmp.write(snapshot_bytes)
-    tmp_path = tmp.name
-    tmp.close()
-
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    background_tasks.add_task(_remove_temp_file, tmp_path)
-    return FileResponse(
-        path=tmp_path,
-        media_type="application/octet-stream",
-        filename=f"riseon_backup_{timestamp}.db",
+    return Response(
+        content=snapshot_bytes,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
