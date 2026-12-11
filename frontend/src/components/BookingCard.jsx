@@ -1,0 +1,227 @@
+import React, { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api } from "../api/client";
+import { formatDate, formatINR, formatTime } from "../utils/format";
+
+function getInitials(name) {
+  const parts = (name || "?").trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+const COMPLETE_THRESHOLD = -78;
+const MAX_SWIPE = -126;
+
+export function BookingCard({ booking, onBookingUpdated }) {
+  const navigate = useNavigate();
+  const isUnpaid = booking.balance > 0;
+  const canSwipeComplete = booking.status === "Confirmed";
+
+  const [offsetX, setOffsetX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [completing, setCompleting] = useState(false);
+
+  const startRef = useRef({ x: 0, y: 0, active: false, locked: null });
+  const didSwipeRef = useRef(false);
+
+  const markCompleted = async () => {
+    if (completing) return;
+    setCompleting(true);
+    try {
+      const updated = await api.updateBooking(booking.id, {
+        status: "Completed",
+      });
+      setOffsetX(0);
+      if (onBookingUpdated) {
+        onBookingUpdated(updated);
+      }
+    } catch {
+      setOffsetX(0);
+    } finally {
+      setCompleting(false);
+    }
+  };
+
+  const beginDrag = (clientX, clientY) => {
+    if (!canSwipeComplete || completing) return;
+    startRef.current = { x: clientX, y: clientY, active: true, locked: null };
+    didSwipeRef.current = false;
+    setDragging(true);
+  };
+
+  const moveDrag = (clientX, clientY) => {
+    const st = startRef.current;
+    if (!st.active) return;
+
+    const dx = clientX - st.x;
+    const dy = clientY - st.y;
+
+    if (st.locked === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        st.active = false;
+        setDragging(false);
+        setOffsetX(0);
+        return;
+      }
+      st.locked = "x";
+    }
+
+    if (st.locked === "x") {
+      if (dx < -8) didSwipeRef.current = true;
+      const clamped = Math.max(MAX_SWIPE, Math.min(0, dx));
+      setOffsetX(clamped);
+    }
+  };
+
+  const endDrag = () => {
+    if (!startRef.current.active) return;
+    startRef.current.active = false;
+    setDragging(false);
+
+    if (offsetX <= COMPLETE_THRESHOLD) {
+      setOffsetX(-110);
+      void markCompleted();
+    } else {
+      setOffsetX(0);
+    }
+  };
+
+  const handleCardClick = () => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+    navigate(`/bookings/${booking.id}`);
+  };
+
+  return (
+    <div className="swipe-wrap">
+      {canSwipeComplete ? (
+        <div className="swipe-bg" aria-hidden="true">
+          <span>{completing ? "Marking..." : "✓ Complete"}</span>
+        </div>
+      ) : null}
+
+      <div
+        className="card card-clickable swipe-fg"
+        style={{
+          transform: `translateX(${offsetX}px)`,
+          transition: dragging ? "none" : "transform 0.22s ease",
+        }}
+        onClick={handleCardClick}
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          beginDrag(t.clientX, t.clientY);
+        }}
+        onTouchMove={(e) => {
+          const t = e.touches[0];
+          moveDrag(t.clientX, t.clientY);
+        }}
+        onTouchEnd={endDrag}
+        onTouchCancel={endDrag}
+        onMouseDown={(e) => {
+          if (e.button === 0) beginDrag(e.clientX, e.clientY);
+        }}
+        onMouseMove={(e) => {
+          if (startRef.current.active) moveDrag(e.clientX, e.clientY);
+        }}
+        onMouseUp={endDrag}
+        onMouseLeave={() => {
+          if (startRef.current.active) endDrag();
+        }}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") handleCardClick();
+        }}
+      >
+        <div className="booking-top">
+          <span className="booking-no">{booking.booking_no}</span>
+          <span className={`badge badge-${booking.status}`}>
+            {booking.status}
+          </span>
+        </div>
+
+        <div className="booking-card-head">
+          <div className="booking-avatar">
+            {getInitials(booking.customer_name)}
+          </div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h3 className="customer-name">{booking.customer_name}</h3>
+            <p className="customer-phone">
+              {formatDate(booking.event_date)} • {booking.location}
+            </p>
+          </div>
+          <a
+            href={`tel:${booking.phone}`}
+            className="call-circle"
+            aria-label={`Call ${booking.customer_name}`}
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+          >
+            📞
+          </a>
+        </div>
+
+        <div className="pill-row">
+          <span className="soft-pill">
+            {formatTime(booking.start_time)} – {formatTime(booking.end_time)}
+          </span>
+          <span className="soft-pill soft-pill-blue">
+            {formatINR(booking.total_amount)}
+          </span>
+        </div>
+
+        <div
+          style={{
+            fontSize: 13,
+            color: "var(--text-sec)",
+            marginBottom: 10,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          🎵 {booking.services}
+        </div>
+
+        <div className="money-bar">
+          <div>
+            <div className="money-label">Total</div>
+            <div className="money-val">{formatINR(booking.total_amount)}</div>
+          </div>
+          <div>
+            <div className="money-label">Paid</div>
+            <div className="money-val" style={{ color: "var(--green)" }}>
+              {formatINR(booking.paid_amount)}
+            </div>
+          </div>
+          <div
+            className={`balance-pill ${
+              isUnpaid ? "balance-unpaid" : "balance-paid"
+            }`}
+          >
+            <div className="money-label">Balance</div>
+            <div className="money-val">{formatINR(booking.balance)}</div>
+          </div>
+        </div>
+
+        {canSwipeComplete ? (
+          <div
+            style={{
+              marginTop: 8,
+              fontSize: 11,
+              fontWeight: 600,
+              color: "var(--text-muted)",
+              textAlign: "right",
+            }}
+          >
+            ← Swipe left to mark Completed
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

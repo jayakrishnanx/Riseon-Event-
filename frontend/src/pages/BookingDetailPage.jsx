@@ -1,0 +1,416 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { api } from "../api/client";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { formatDate, formatINR, formatTime } from "../utils/format";
+import { shareOrDownloadPdf, triggerBlobDownload } from "../utils/pdfShare";
+
+export function BookingDetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+
+  const [booking, setBooking] = useState(null);
+  const [agreements, setAgreements] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const [confirmAction, setConfirmAction] = useState(null); // "cancel" | "delete" | { type: "delete_payment", payment }
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [b, ags] = await Promise.all([
+        api.getBooking(id),
+        api.listAgreements(id),
+      ]);
+      setBooking(b);
+      setAgreements(ags || []);
+    } catch (err) {
+      setError(err.message || "Failed to load booking.");
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const handleConfirmAction = async () => {
+    if (!booking) return;
+    const action = confirmAction;
+    setConfirmAction(null);
+    setBusy(true);
+    try {
+      if (action === "cancel") {
+        const updated = await api.updateBooking(booking.id, {
+          status: "Cancelled",
+        });
+        setBooking(updated);
+      } else if (action === "delete") {
+        await api.deleteBooking(booking.id);
+        navigate("/bookings", { replace: true });
+      } else if (action?.type === "delete_payment") {
+        await api.deletePayment(action.payment.id);
+        await loadData();
+      }
+    } catch (err) {
+      setError(err.message || "Action failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <header className="top-header">
+        <div className="top-header-left">
+          <button
+            type="button"
+            className="back-btn"
+            onClick={() => navigate("/bookings")}
+          >
+            ← Bookings
+          </button>
+          <h1 className="top-header-title">
+            {booking ? booking.booking_no : "Booking Details"}
+          </h1>
+        </div>
+      </header>
+
+      <main className="page-body">
+        {loading ? (
+          <div className="center-state">Loading booking details...</div>
+        ) : error ? (
+          <div className="alert-error">
+            <div>{error}</div>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              style={{ marginTop: 10 }}
+              onClick={() => void loadData()}
+            >
+              Retry
+            </button>
+          </div>
+        ) : booking ? (
+          <>
+            <div className="card">
+              <div className="booking-top">
+                <span className="booking-no">{booking.booking_no}</span>
+                <span className={`badge badge-${booking.status}`}>
+                  {booking.status}
+                </span>
+              </div>
+              <h2 className="customer-name" style={{ fontSize: 23 }}>
+                {booking.customer_name}
+              </h2>
+              <a
+                href={`tel:${booking.phone}`}
+                style={{
+                  display: "inline-block",
+                  marginTop: 6,
+                  color: "var(--blue)",
+                  fontWeight: 700,
+                  fontSize: 17,
+                }}
+              >
+                📞 {booking.phone} (Tap to Call)
+              </a>
+            </div>
+
+            <div className="card">
+              <div className="money-bar" style={{ borderTop: "none", paddingTop: 0 }}>
+                <div>
+                  <div className="money-label">Total</div>
+                  <div className="money-val">{formatINR(booking.total_amount)}</div>
+                </div>
+                <div>
+                  <div className="money-label">Paid</div>
+                  <div className="money-val" style={{ color: "var(--green)" }}>
+                    {formatINR(booking.paid_amount)}
+                  </div>
+                </div>
+                <div
+                  className={`balance-pill ${
+                    booking.balance > 0 ? "balance-unpaid" : "balance-paid"
+                  }`}
+                >
+                  <div className="money-label">Balance</div>
+                  <div className="money-val">{formatINR(booking.balance)}</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="btn-row" style={{ marginBottom: 10 }}>
+              <button
+                type="button"
+                className="btn btn-green"
+                onClick={() => navigate(`/bookings/${booking.id}/payment`)}
+              >
+                + Add Payment
+              </button>
+              <button
+                type="button"
+                className="btn btn-navy"
+                onClick={() => navigate(`/bookings/${booking.id}/agreement`)}
+              >
+                Generate Agreement
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ marginBottom: 12 }}
+              onClick={() =>
+                navigate(`/quotations/new?bookingId=${booking.id}`)
+              }
+            >
+              📄 Create Quotation for This Event
+            </button>
+
+            <div className="card">
+              <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
+                Event Details
+              </h3>
+              <div className="detail-row">
+                <div className="detail-label">Date</div>
+                <div className="detail-value">{formatDate(booking.event_date)}</div>
+              </div>
+              <div className="detail-row">
+                <div className="detail-label">Time</div>
+                <div className="detail-value">
+                  {formatTime(booking.start_time)} – {formatTime(booking.end_time)}
+                </div>
+              </div>
+              <div className="detail-row">
+                <div className="detail-label">Location</div>
+                <div className="detail-value">{booking.location}</div>
+              </div>
+              <div className="detail-row">
+                <div className="detail-label">Services</div>
+                <div className="detail-value">{booking.services}</div>
+              </div>
+              {booking.light_sound_team_name ? (
+                <div className="detail-row">
+                  <div className="detail-label">Light &amp; Sound Team</div>
+                  <div className="detail-value">{booking.light_sound_team_name}</div>
+                </div>
+              ) : null}
+              {booking.dj_artist_name ? (
+                <div className="detail-row">
+                  <div className="detail-label">DJ Artist</div>
+                  <div className="detail-value">{booking.dj_artist_name}</div>
+                </div>
+              ) : null}
+              {booking.workers_names ? (
+                <div className="detail-row">
+                  <div className="detail-label">Workers</div>
+                  <div className="detail-value">{booking.workers_names}</div>
+                </div>
+              ) : null}
+              {booking.notes ? (
+                <div className="detail-row">
+                  <div className="detail-label">Notes</div>
+                  <div className="detail-value">{booking.notes}</div>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="card">
+              <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
+                Payment History ({booking.payments.length})
+              </h3>
+              {booking.payments.length === 0 ? (
+                <div style={{ color: "var(--text-muted)" }}>
+                  No payments recorded yet.
+                </div>
+              ) : (
+                booking.payments.map((p) => (
+                  <div
+                    key={p.id}
+                    className="detail-row"
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      <div
+                        style={{
+                          fontSize: 18,
+                          fontWeight: 800,
+                          color: "var(--green)",
+                        }}
+                      >
+                        {formatINR(p.amount)}
+                      </div>
+                      <div style={{ fontSize: 15, color: "var(--text-sec)" }}>
+                        {p.method} • {formatDate(p.paid_on)}
+                      </div>
+                      {p.note ? (
+                        <div style={{ fontSize: 14, color: "var(--text-muted)" }}>
+                          {p.note}
+                        </div>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-danger-outline btn-sm"
+                      style={{ width: "auto" }}
+                      disabled={busy}
+                      onClick={() =>
+                        setConfirmAction({ type: "delete_payment", payment: p })
+                      }
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="card">
+              <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
+                Agreement Versions ({agreements.length})
+              </h3>
+              {agreements.length === 0 ? (
+                <div style={{ color: "var(--text-muted)" }}>
+                  No agreements generated yet. Tap <strong>Generate Agreement</strong> above.
+                </div>
+              ) : (
+                agreements.map((ag) => (
+                  <div key={ag.id} className="detail-row">
+                    <div style={{ fontWeight: 800, fontSize: 16 }}>
+                      Version {ag.version} •{" "}
+                      {formatINR(ag.form_data?.total_amount || booking.total_amount)}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 14,
+                        color: "var(--text-sec)",
+                        marginBottom: 8,
+                      }}
+                    >
+                      {formatDate(ag.created_at.slice(0, 10))}
+                    </div>
+                    <div className="btn-row">
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            const blob = await api.downloadAgreementBlob(ag.id);
+                            triggerBlobDownload(
+                              blob,
+                              `${booking.booking_no}_Agreement_v${ag.version}.pdf`
+                            );
+                          } catch (err) {
+                            setError(err.message || "Download failed.");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        Download PDF
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-green btn-sm"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            const blob = await api.downloadAgreementBlob(ag.id);
+                            await shareOrDownloadPdf(
+                              blob,
+                              `${booking.booking_no}_Agreement_v${ag.version}.pdf`,
+                              `${booking.customer_name} Agreement v${ag.version}`
+                            );
+                          } catch (err) {
+                            setError(err.message || "Share failed.");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        Share (WhatsApp)
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div style={{ display: "grid", gap: 10 }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy}
+                onClick={() => navigate(`/bookings/${booking.id}/edit`)}
+              >
+                Edit Booking
+              </button>
+
+              {booking.status !== "Cancelled" ? (
+                <button
+                  type="button"
+                  className="btn btn-warn-outline"
+                  disabled={busy}
+                  onClick={() => setConfirmAction("cancel")}
+                >
+                  Cancel Booking
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                className="btn btn-danger-outline"
+                disabled={busy}
+                onClick={() => setConfirmAction("delete")}
+              >
+                Delete Booking
+              </button>
+            </div>
+          </>
+        ) : null}
+      </main>
+
+      <ConfirmModal
+        open={confirmAction !== null}
+        title={
+          confirmAction === "delete"
+            ? "Delete Booking?"
+            : confirmAction?.type === "delete_payment"
+              ? "Delete Payment?"
+              : "Cancel Booking?"
+        }
+        message={
+          confirmAction === "delete"
+            ? `Permanently delete ${booking?.booking_no} (${booking?.customer_name}) and all its payments?`
+            : confirmAction?.type === "delete_payment"
+              ? `Remove payment of ${formatINR(confirmAction.payment.amount)} (${confirmAction.payment.method})? Balance will update automatically.`
+              : `Mark ${booking?.booking_no} (${booking?.customer_name}) as Cancelled?`
+        }
+        confirmLabel={
+          confirmAction === "delete" || confirmAction?.type === "delete_payment"
+            ? "Delete"
+            : "Yes, Cancel"
+        }
+        confirmVariant={
+          confirmAction === "delete" || confirmAction?.type === "delete_payment"
+            ? "btn-danger-outline"
+            : "btn-warn-outline"
+        }
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => void handleConfirmAction()}
+      />
+    </div>
+  );
+}

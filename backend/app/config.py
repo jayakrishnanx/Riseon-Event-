@@ -1,0 +1,80 @@
+from functools import lru_cache
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables and .env."""
+
+    app_name: str = "Riseon Event Planners"
+    database_url: str = f"sqlite:///{(BASE_DIR / 'riseon.db').as_posix()}"
+
+    owner_username: str = "owner"
+    owner_password: str = "riseon123"
+    jwt_secret: str = "riseon-dev-jwt-secret-key-change-in-production-2026"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 10080
+
+    letterhead_image_path: str = "./app/assets/letterhead.jpg"
+    agreements_dir: str = "./generated_agreements"
+    fixed_terms_path: str = "./app/assets/agreement_fixed_terms.json"
+    fonts_dir: str = "./app/assets/fonts"
+    cors_origins: str = "*"
+
+    # Automatic Google Drive backup settings
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = ""
+    google_refresh_token: str = ""
+    google_drive_folder_id: str = ""
+    google_backup_interval_hours: int = 24
+    google_backup_keep_count: int = 30
+
+    model_config = SettingsConfigDict(
+        env_file=str(BASE_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        if self.cors_origins.strip() == "*":
+            return ["*"]
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    def resolve_path(self, raw_path: str) -> Path:
+        p = Path(raw_path)
+        return p if p.is_absolute() else (BASE_DIR / p).resolve()
+
+    @property
+    def resolved_letterhead_path(self) -> Path:
+        return self.resolve_path(self.letterhead_image_path)
+
+    @property
+    def resolved_agreements_dir(self) -> Path:
+        return self.resolve_path(self.agreements_dir)
+
+    @property
+    def resolved_fixed_terms_path(self) -> Path:
+        return self.resolve_path(self.fixed_terms_path)
+
+    @property
+    def resolved_fonts_dir(self) -> Path:
+        return self.resolve_path(self.fonts_dir)
+
+    @property
+    def sqlite_db_file(self) -> Path | None:
+        prefix = "sqlite:///"
+        if not self.database_url.startswith(prefix):
+            return None
+        raw = self.database_url[len(prefix):]
+        p = Path(raw)
+        return p if p.is_absolute() else (BASE_DIR / p).resolve()
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

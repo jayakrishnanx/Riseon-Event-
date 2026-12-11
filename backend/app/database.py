@@ -1,0 +1,74 @@
+from collections.abc import Generator
+from sqlalchemy import create_engine, event, inspect, text
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+from app.config import BASE_DIR, get_settings
+
+
+class Base(DeclarativeBase):
+    """Base class for all SQLAlchemy ORM models."""
+
+
+def normalize_database_url(database_url: str) -> str:
+    """Resolve relative SQLite file paths against backend/ so CWD never matters."""
+    prefix = "sqlite:///"
+    if database_url.startswith(prefix) and not database_url.startswith("sqlite:///:memory:"):
+        raw_path = database_url[len(prefix):]
+        # Avoid altering Windows drive-letter paths or Unix absolute paths
+        is_abs = raw_path.startswith("/") or (len(raw_path) >= 2 and raw_path[1] == ":")
+        if not is_abs:
+            resolved = (BASE_DIR / raw_path).resolve()
+            return f"sqlite:///{resolved.as_posix()}"
+    return database_url
+
+
+def create_db_engine(database_url: str):
+    normalized = normalize_database_url(database_url)
+    connect_args = {}
+    if normalized.startswith("sqlite"):
+        connect_args["check_same_thread"] = False
+
+    engine = create_engine(normalized, connect_args=connect_args, future=True)
+
+    if normalized.startswith("sqlite"):
+        @event.listens_for(engine, "connect")
+        def _set_sqlite_pragmas(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+    return engine
+
+
+settings = get_settings()
+engine = create_db_engine(settings.database_url)
+SessionLocal = sessionmaker(
+    bind=engine, autoflush=False, autocommit=False, expire_on_commit=False
+)
+
+
+def get_db() -> Generator[Session, None, None]:
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def ensure_sqlite_columns(db_engine) -> None:
+    """Safely add newly introduced columns on existing SQLite databases."""
+    inspector = inspect(db_engine)
+    if "backup_configs" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("backup_configs")}
+    needed = {
+        "google_client_id": "TEXT",
+        "google_client_secret": "TEXT",
+        "drive_folder_name": "VARCHAR(200)",
+    }
+    with db_engine.begin() as conn:
+        for col_name, col_type in needed.items():
+            if col_name not in existing:
+                conn.execute(
+                    text(f"ALTER TABLE backup_configs ADD COLUMN {col_name} {col_type}")
+                )

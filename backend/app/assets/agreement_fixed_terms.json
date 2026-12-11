@@ -1,0 +1,53 @@
+{
+  "title": "EVENT SERVICES – TERMS & CONDITIONS",
+  "section1_heading": "1. Event Services & Equipment",
+  "section1_intro": "Riseon Event Planners will provide the following services and equipment as agreed for the event.",
+  "section2_heading": "2. Event Duration",
+  "section3_heading": "3. Event Timing & Police Permission",
+  "section3_paragraphs": [
+    "The client/event organizer is solely responsible for obtaining any required permission from the police or other local authorities for conducting the event after 10:00 PM.",
+    "If the client has obtained the required permission to conduct the event beyond 10:00 PM, Riseon Event Planners will provide the agreed services accordingly.",
+    "If the police or any other authority creates an issue, interruption, restriction, or orders the event/service to stop after the event has commenced, such action will not be the responsibility or liability of Riseon Event Planners.",
+    "No refund or deduction will be applicable, and the client shall be responsible for payment of the full agreed amount."
+  ],
+  "section4_heading": "4. Payment Terms & Event Cost",
+  "section4_important_heading": "IMPORTANT PAYMENT CONDITION",
+  "section4_diesel_line": "Generator diesel charges are additional and must be paid separately by the client.",
+  "section5_heading": "5. Things to Be Provided by the Client",
+  "section5_intro": "The client/event organizer must arrange:",
+  "fixed_sections": [
+    {
+      "heading": "6. Equipment Safety & Responsibility",
+      "body": "All equipment will be handled and operated by the Riseon Event Planners team. Any damage to the equipment caused by participants, guests, venue staff, mishandling, negligence, unauthorized operation, or improper use shall be charged to the client/event organizer."
+    },
+    {
+      "heading": "7. Safety",
+      "body": "The client/organizer is responsible for ensuring a safe environment at the venue. The foam area may become slippery, and appropriate precautions must be taken. Electrical equipment, cables and connections must be properly protected and kept away from water and foam areas."
+    },
+    {
+      "heading": "8. Weather & Unforeseen Circumstances",
+      "body": "In case of heavy rain, unsafe weather, government/police restrictions, venue restrictions, or any circumstances beyond the control of Riseon Event Planners, the services may be paused, modified, or stopped for safety or compliance reasons. Such circumstances shall not automatically entitle the client to a refund."
+    },
+    {
+      "heading": "9. Non-Refundable Advance",
+      "body": "Any advance payment made towards the booking is non-refundable, subject to the agreed booking terms. This does not change the requirement that the full agreed amount must be paid before work/setup begins."
+    },
+    {
+      "heading": "10. Client Responsibility",
+      "body": "The client/event organizer shall be responsible for obtaining all necessary permissions, licenses, approvals, venue permissions, and authority clearances required for conducting the event."
+    },
+    {
+      "heading": "11. Agreement",
+      "body": "By signing below and confirming the booking, the client acknowledges that they have read, understood, and agreed to all the above terms and conditions."
+    }
+  ],
+  "signature": {
+    "company_heading": "FOR RISEON EVENT PLANNERS",
+    "company_sig_label": "Authorized Signature:",
+    "company_date_label": "Date:",
+    "client_heading": "CLIENT / EVENT ORGANIZER",
+    "client_name_label": "Name:",
+    "client_sig_label": "Signature:",
+    "client_date_label": "Date:"
+  }
+}

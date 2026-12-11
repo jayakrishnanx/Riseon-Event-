@@ -1,0 +1,485 @@
+import React, { useEffect, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { api } from "../api/client";
+import { ConfirmModal } from "../components/ConfirmModal";
+import {
+  formatTime,
+  formatTimeInput,
+  getTodayISO,
+  isValidHHMM,
+  isValidISODate,
+  isValidPhone,
+} from "../utils/format";
+
+const STATUSES = ["Confirmed", "Completed", "Cancelled"];
+const PAYMENT_METHODS = ["Cash", "UPI", "Bank"];
+
+export function BookingFormPage() {
+  const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const isEdit = Boolean(id);
+  const presetDate = searchParams.get("date");
+
+  const [loading, setLoading] = useState(isEdit);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [errors, setErrors] = useState({});
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [conflictWarningText, setConflictWarningText] = useState("");
+
+  const [customerName, setCustomerName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [eventDate, setEventDate] = useState(presetDate || getTodayISO());
+  const [startTime, setStartTime] = useState("18:00");
+  const [endTime, setEndTime] = useState("22:00");
+  const [location, setLocation] = useState("");
+  const [services, setServices] = useState("");
+  const [totalAmount, setTotalAmount] = useState("");
+  const [advanceAmount, setAdvanceAmount] = useState("0");
+  const [advanceMethod, setAdvanceMethod] = useState("Cash");
+  const [status, setStatus] = useState("Confirmed");
+  const [lightSoundTeam, setLightSoundTeam] = useState("");
+  const [djArtist, setDjArtist] = useState("");
+  const [workersNames, setWorkersNames] = useState("");
+  const [notes, setNotes] = useState("");
+
+  useEffect(() => {
+    if (!id) return;
+    (async () => {
+      setLoading(true);
+      setLoadError("");
+      try {
+        const b = await api.getBooking(id);
+        setCustomerName(b.customer_name);
+        setPhone(b.phone);
+        setEventDate(b.event_date);
+        setStartTime(formatTimeInput(b.start_time));
+        setEndTime(formatTimeInput(b.end_time));
+        setLocation(b.location);
+        setServices(b.services);
+        setTotalAmount(String(b.total_amount));
+        setStatus(b.status);
+        setLightSoundTeam(b.light_sound_team_name || "");
+        setDjArtist(b.dj_artist_name || "");
+        setWorkersNames(b.workers_names || "");
+        setNotes(b.notes || "");
+      } catch (err) {
+        setLoadError(err.message || "Failed to load booking.");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [id]);
+
+  const validate = () => {
+    const next = {};
+    if (!customerName.trim()) next.customer_name = "Customer name is required.";
+    if (!isValidPhone(phone)) {
+      next.phone = "Enter a valid phone number (7 to 15 digits).";
+    }
+    if (!isValidISODate(eventDate)) next.event_date = "Select a valid date.";
+    if (!isValidHHMM(startTime)) next.start_time = "Enter valid start time.";
+    if (!isValidHHMM(endTime)) next.end_time = "Enter valid end time.";
+    if (isValidHHMM(startTime) && isValidHHMM(endTime) && endTime <= startTime) {
+      next.end_time = "End time must be after start time.";
+    }
+    if (!location.trim()) next.location = "Location is required.";
+    if (!services.trim()) next.services = "Services are required.";
+
+    const total = Number(totalAmount);
+    if (!totalAmount.trim() || Number.isNaN(total) || total <= 0) {
+      next.total_amount = "Total amount must be greater than 0.";
+    }
+
+    if (!isEdit) {
+      const adv = Number(advanceAmount || "0");
+      if (Number.isNaN(adv) || adv < 0) {
+        next.advance_amount = "Advance cannot be negative.";
+      } else if (!Number.isNaN(total) && adv > total) {
+        next.advance_amount = "Advance cannot exceed total amount.";
+      }
+    }
+
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const commitSave = async () => {
+    setSaving(true);
+    setSubmitError("");
+    try {
+      const total = Number(totalAmount);
+      if (isEdit) {
+        await api.updateBooking(id, {
+          customer_name: customerName.trim(),
+          phone: phone.trim(),
+          event_date: eventDate,
+          start_time: `${startTime}:00`,
+          end_time: `${endTime}:00`,
+          location: location.trim(),
+          services: services.trim(),
+          total_amount: total,
+          status,
+          light_sound_team_name: lightSoundTeam.trim() || null,
+          dj_artist_name: djArtist.trim() || null,
+          workers_names: workersNames.trim() || null,
+          notes: notes.trim() || null,
+        });
+        navigate(`/bookings/${id}`, { replace: true });
+      } else {
+        const adv = Number(advanceAmount || "0");
+        const created = await api.createBooking({
+          customer_name: customerName.trim(),
+          phone: phone.trim(),
+          event_date: eventDate,
+          start_time: `${startTime}:00`,
+          end_time: `${endTime}:00`,
+          location: location.trim(),
+          services: services.trim(),
+          total_amount: total,
+          status,
+          light_sound_team_name: lightSoundTeam.trim() || null,
+          dj_artist_name: djArtist.trim() || null,
+          workers_names: workersNames.trim() || null,
+          notes: notes.trim() || null,
+          advance_amount: adv,
+          advance_method: advanceMethod,
+          advance_paid_on: getTodayISO(),
+          advance_note: "Advance payment",
+        });
+        navigate(`/bookings/${created.id}`, { replace: true });
+      }
+    } catch (err) {
+      setSubmitError(err.message || "Could not save booking.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!validate()) return;
+    if (isEdit && status === "Cancelled") {
+      setCancelConfirmOpen(true);
+      return;
+    }
+
+    setSaving(true);
+    setSubmitError("");
+    try {
+      const conflictRes = await api.checkConflicts({
+        date: eventDate,
+        start: `${startTime}:00`,
+        end: `${endTime}:00`,
+        excludeId: id,
+      });
+      if (conflictRes.has_conflict && conflictRes.conflicts.length > 0) {
+        const lines = conflictRes.conflicts
+          .map(
+            (c) =>
+              `• ${c.booking_no}: ${c.customer_name} (${formatTime(
+                c.start_time
+              )} – ${formatTime(c.end_time)}) at ${c.location}`
+          )
+          .join("\n");
+        setSaving(false);
+        setConflictWarningText(
+          `Another booking already exists at this date and time:\n\n${lines}\n\nDo you still want to save this booking?`
+        );
+        return;
+      }
+    } catch {
+      // If conflict check itself errors transiently, fall back to direct save attempt
+    }
+
+    await commitSave();
+  };
+
+  return (
+    <div>
+      <header className="top-header">
+        <div className="top-header-left">
+          <button
+            type="button"
+            className="back-btn"
+            onClick={() => navigate(-1)}
+          >
+            ← Back
+          </button>
+          <h1 className="top-header-title">
+            {isEdit ? "Edit Booking" : "New Booking"}
+          </h1>
+        </div>
+      </header>
+
+      <main className="page-body">
+        {loading ? (
+          <div className="center-state">Loading booking...</div>
+        ) : loadError ? (
+          <div className="alert-error">{loadError}</div>
+        ) : (
+          <form className="card" onSubmit={handleSubmit}>
+            {submitError ? <div className="alert-error">{submitError}</div> : null}
+
+            <div className="field">
+              <label className="field-label">
+                Customer Name <span className="field-req">*</span>
+              </label>
+              <input
+                className={`input ${errors.customer_name ? "input-error" : ""}`}
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="e.g. Arun Kumar"
+              />
+              {errors.customer_name ? (
+                <div className="error-msg">{errors.customer_name}</div>
+              ) : null}
+            </div>
+
+            <div className="field">
+              <label className="field-label">
+                Phone <span className="field-req">*</span>
+              </label>
+              <input
+                className={`input ${errors.phone ? "input-error" : ""}`}
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="e.g. 9876543210"
+              />
+              {errors.phone ? <div className="error-msg">{errors.phone}</div> : null}
+            </div>
+
+            <div className="field">
+              <label className="field-label">
+                Event Date <span className="field-req">*</span>
+              </label>
+              <input
+                className={`input ${errors.event_date ? "input-error" : ""}`}
+                type="date"
+                value={eventDate}
+                onChange={(e) => setEventDate(e.target.value)}
+              />
+              {errors.event_date ? (
+                <div className="error-msg">{errors.event_date}</div>
+              ) : null}
+            </div>
+
+            <div className="two-col">
+              <div className="field">
+                <label className="field-label">
+                  Start Time <span className="field-req">*</span>
+                </label>
+                <input
+                  className={`input ${errors.start_time ? "input-error" : ""}`}
+                  type="time"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                />
+                {errors.start_time ? (
+                  <div className="error-msg">{errors.start_time}</div>
+                ) : null}
+              </div>
+
+              <div className="field">
+                <label className="field-label">
+                  End Time <span className="field-req">*</span>
+                </label>
+                <input
+                  className={`input ${errors.end_time ? "input-error" : ""}`}
+                  type="time"
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                />
+                {errors.end_time ? (
+                  <div className="error-msg">{errors.end_time}</div>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="field">
+              <label className="field-label">
+                Location / Venue <span className="field-req">*</span>
+              </label>
+              <input
+                className={`input ${errors.location ? "input-error" : ""}`}
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="e.g. Bolgatty Palace, Kochi"
+              />
+              {errors.location ? (
+                <div className="error-msg">{errors.location}</div>
+              ) : null}
+            </div>
+
+            <div className="field">
+              <label className="field-label">
+                Services <span className="field-req">*</span>
+              </label>
+              <textarea
+                className={`textarea ${errors.services ? "input-error" : ""}`}
+                value={services}
+                onChange={(e) => setServices(e.target.value)}
+                placeholder="e.g. 8000W Foam Machine, 10000W Sound System, DJ"
+              />
+              {errors.services ? (
+                <div className="error-msg">{errors.services}</div>
+              ) : null}
+            </div>
+
+            <div className="field">
+              <label className="field-label">
+                Total Amount (₹) <span className="field-req">*</span>
+              </label>
+              <input
+                className={`input ${errors.total_amount ? "input-error" : ""}`}
+                type="number"
+                min="1"
+                step="any"
+                value={totalAmount}
+                onChange={(e) => setTotalAmount(e.target.value)}
+                placeholder="20000"
+              />
+              {errors.total_amount ? (
+                <div className="error-msg">{errors.total_amount}</div>
+              ) : null}
+            </div>
+
+            {!isEdit ? (
+              <div className="alert-info">
+                <div style={{ fontWeight: 800, marginBottom: 10 }}>
+                  Advance Payment (Optional)
+                </div>
+                <div className="field">
+                  <label className="field-label">Advance Amount (₹)</label>
+                  <input
+                    className={`input ${
+                      errors.advance_amount ? "input-error" : ""
+                    }`}
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={advanceAmount}
+                    onChange={(e) => setAdvanceAmount(e.target.value)}
+                  />
+                  {errors.advance_amount ? (
+                    <div className="error-msg">{errors.advance_amount}</div>
+                  ) : (
+                    <div className="helper-msg">
+                      Saved automatically as the first payment if &gt; 0.
+                    </div>
+                  )}
+                </div>
+                <label className="field-label">Advance Method</label>
+                <div className="chips" style={{ marginBottom: 0 }}>
+                  {PAYMENT_METHODS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={`chip ${advanceMethod === m ? "active" : ""}`}
+                      onClick={() => setAdvanceMethod(m)}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="field">
+              <label className="field-label">Status</label>
+              <div className="chips" style={{ marginBottom: 0 }}>
+                {STATUSES.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`chip ${status === s ? "active" : ""}`}
+                    onClick={() => setStatus(s)}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <label className="field-label">Light &amp; Sound Team Name</label>
+              <input
+                className="input"
+                value={lightSoundTeam}
+                onChange={(e) => setLightSoundTeam(e.target.value)}
+                placeholder="Optional"
+              />
+            </div>
+
+            <div className="field">
+              <label className="field-label">DJ Artist Name</label>
+              <input
+                className="input"
+                value={djArtist}
+                onChange={(e) => setDjArtist(e.target.value)}
+                placeholder="Optional"
+              />
+            </div>
+
+            <div className="field">
+              <label className="field-label">Workers' Names</label>
+              <textarea
+                className="textarea"
+                value={workersNames}
+                onChange={(e) => setWorkersNames(e.target.value)}
+                placeholder="e.g. Rahul, Manoj, Sreejith"
+              />
+            </div>
+
+            <div className="field">
+              <label className="field-label">Notes</label>
+              <textarea
+                className="textarea"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Any extra instructions"
+              />
+            </div>
+
+            <button className="btn btn-primary" type="submit" disabled={saving}>
+              {saving
+                ? "Saving..."
+                : isEdit
+                  ? "Save Changes"
+                  : "Save Booking"}
+            </button>
+          </form>
+        )}
+      </main>
+
+      <ConfirmModal
+        open={cancelConfirmOpen}
+        title="Cancel This Booking?"
+        message="Are you sure you want to mark this booking as Cancelled?"
+        confirmLabel="Yes, Mark Cancelled"
+        onCancel={() => setCancelConfirmOpen(false)}
+        onConfirm={() => {
+          setCancelConfirmOpen(false);
+          void commitSave();
+        }}
+      />
+
+      <ConfirmModal
+        open={Boolean(conflictWarningText)}
+        title="Double-Booking Warning"
+        message={conflictWarningText}
+        confirmLabel="Save Anyway"
+        cancelLabel="Change Time"
+        confirmVariant="btn-warn-outline"
+        onCancel={() => setConflictWarningText("")}
+        onConfirm={() => {
+          setConflictWarningText("");
+          void commitSave();
+        }}
+      />
+    </div>
+  );
+}

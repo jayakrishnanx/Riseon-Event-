@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: riseon-event-diary
+    runtime: python
+    plan: starter
+    buildCommand: |
+      cd frontend && npm install && npm run build
+      cd ../backend && pip install -r requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    disk:
+      name: riseon-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite:////data/riseon.db
+      - key: AGREEMENTS_DIR
+        value: /data/generated_agreements
+      - key: OWNER_USERNAME
+        value: owner
+      - key: OWNER_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
