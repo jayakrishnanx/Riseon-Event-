@@ -699,21 +699,6 @@ export function SettingsPage() {
 
         <div className="card">
           <h2 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
-            Install as App on Phone
-          </h2>
-          <p style={{ margin: "0 0 8px", color: "var(--text-sec)" }}>
-            <strong>iPhone (Safari):</strong> Tap the <strong>Share</strong>{" "}
-            button at the bottom, then tap{" "}
-            <strong>Add to Home Screen</strong>.
-          </p>
-          <p style={{ margin: 0, color: "var(--text-sec)" }}>
-            <strong>Android (Chrome):</strong> Tap the menu (⋮) and choose{" "}
-            <strong>Install app</strong> or <strong>Add to Home screen</strong>.
-          </p>
-        </div>
-
-        <div className="card">
-          <h2 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
             Change Login Username &amp; Password
           </h2>
           <p style={{ margin: "0 0 12px", color: "var(--text-sec)" }}>
