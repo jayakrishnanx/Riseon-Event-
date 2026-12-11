@@ -12,17 +12,6 @@ function moveItem(arr, from, to) {
   return copy;
 }
 
-const DEFAULT_SECTIONS = [
-  {
-    title: "SOUND SYSTEM – 10,000 WATTS",
-    items: ["2 Dual Subwoofers", "4 Line Array Tops", "2 Cordless Microphones"],
-  },
-  {
-    title: "STAGE LIGHTING SETUP",
-    items: ["LED PAR Lights — 12 Nos.", "Moving Head Sharpy Lights — 4 Nos."],
-  },
-];
-
 export function QuotationBuilderPage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -35,7 +24,7 @@ export function QuotationBuilderPage() {
   );
   const [toName, setToName] = useState("");
   const [fromName, setFromName] = useState("Riseon Event Planners");
-  const [sections, setSections] = useState(DEFAULT_SECTIONS);
+  const [sections, setSections] = useState([]);
   const [totalLabel, setTotalLabel] = useState("TOTAL COMBO AMOUNT (MRP):");
   const [totalAmount, setTotalAmount] = useState("");
   const [note, setNote] = useState(
@@ -258,6 +247,12 @@ export function QuotationBuilderPage() {
                 Sections &amp; Items
               </h2>
 
+              {sections.length === 0 ? (
+                <div className="helper-msg" style={{ marginBottom: 12 }}>
+                  No sections added yet. Tap <strong>+ Add Section</strong> below to add a section and its items.
+                </div>
+              ) : null}
+
               {sections.map((sec, sIdx) => (
                 <div key={`sec-${sIdx}`} className="group-box">
                   <div
@@ -290,19 +285,17 @@ export function QuotationBuilderPage() {
                       >
                         ▼
                       </button>
-                      {sections.length > 1 ? (
-                        <button
-                          type="button"
-                          className="mini-btn mini-btn-del"
-                          onClick={() =>
-                            setSections((prev) =>
-                              prev.filter((_, idx) => idx !== sIdx)
-                            )
-                          }
-                        >
-                          ✕
-                        </button>
-                      ) : null}
+                      <button
+                        type="button"
+                        className="mini-btn mini-btn-del"
+                        onClick={() =>
+                          setSections((prev) =>
+                            prev.filter((_, idx) => idx !== sIdx)
+                          )
+                        }
+                      >
+                        ✕
+                      </button>
                     </div>
                   </div>
 
@@ -390,28 +383,26 @@ export function QuotationBuilderPage() {
                       >
                         ▼
                       </button>
-                      {sec.items.length > 1 ? (
-                        <button
-                          type="button"
-                          className="mini-btn mini-btn-del"
-                          onClick={() =>
-                            setSections((prev) =>
-                              prev.map((s, idx) =>
-                                idx === sIdx
-                                  ? {
-                                      ...s,
-                                      items: s.items.filter(
-                                        (_, j) => j !== iIdx
-                                      ),
-                                    }
-                                  : s
-                              )
+                      <button
+                        type="button"
+                        className="mini-btn mini-btn-del"
+                        onClick={() =>
+                          setSections((prev) =>
+                            prev.map((s, idx) =>
+                              idx === sIdx
+                                ? {
+                                    ...s,
+                                    items: s.items.filter(
+                                      (_, j) => j !== iIdx
+                                    ),
+                                  }
+                                : s
                             )
-                          }
-                        >
-                          ✕
-                        </button>
-                      ) : null}
+                          )
+                        }
+                      >
+                        ✕
+                      </button>
                     </div>
                   ))}
 
@@ -435,7 +426,7 @@ export function QuotationBuilderPage() {
                 type="button"
                 className="btn btn-outline"
                 onClick={() =>
-                  setSections((prev) => [...prev, { title: "", items: [""] }])
+                  setSections((prev) => [...prev, { title: "", items: [] }])
                 }
               >
                 + Add Section
