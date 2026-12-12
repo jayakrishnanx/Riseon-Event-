@@ -574,21 +574,23 @@ export function BookingFormPage() {
               </div>
             </div>
 
-            <div className="field">
-              <label className="field-label">Status</label>
-              <div className="chips" style={{ marginBottom: 0 }}>
-                {STATUSES.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    className={`chip ${status === s ? "active" : ""}`}
-                    onClick={() => setStatus(s)}
-                  >
-                    {s}
-                  </button>
-                ))}
+            {isEdit ? (
+              <div className="field">
+                <label className="field-label">Status</label>
+                <div className="chips" style={{ marginBottom: 0 }}>
+                  {STATUSES.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className={`chip ${status === s ? "active" : ""}`}
+                      onClick={() => setStatus(s)}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
 
             <div className="field">
               <label className="field-label">Light &amp; Sound Team Name</label>
