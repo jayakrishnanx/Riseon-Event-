@@ -527,6 +527,22 @@ export function QuotationBuilderPage() {
                     : "Save Quotation PDF"}
               </button>
             </div>
+
+            {savedQuotation && !savedQuotation.booking_id ? (
+              <button
+                type="button"
+                className="btn btn-navy"
+                style={{ marginTop: 10 }}
+                disabled={busy}
+                onClick={() =>
+                  navigate(`/bookings/new?quotationId=${savedQuotation.id}`, {
+                    state: { quotation: savedQuotation },
+                  })
+                }
+              >
+                📅 Convert Quotation to Booking
+              </button>
+            ) : null}
           </>
         )}
       </main>

@@ -147,7 +147,17 @@ export function QuotationsPage() {
             {items.map((q) => (
               <div key={q.id} className="card" style={{ marginBottom: 0 }}>
                 <div className="booking-top">
-                  <span className="booking-no">{q.quotation_no}</span>
+                  <span className="booking-no">
+                    {q.quotation_no}
+                    {q.booking_id ? (
+                      <span
+                        className="badge badge-Completed"
+                        style={{ marginLeft: 8 }}
+                      >
+                        Booked
+                      </span>
+                    ) : null}
+                  </span>
                   <span style={{ fontSize: 13, color: "var(--text-sec)" }}>
                     {formatDate(q.created_at.slice(0, 10))}
                   </span>
@@ -197,7 +207,7 @@ export function QuotationsPage() {
                   </button>
                 </div>
 
-                <div className="btn-row">
+                <div className="btn-row" style={{ marginBottom: 8 }}>
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
@@ -215,6 +225,44 @@ export function QuotationsPage() {
                     Delete
                   </button>
                 </div>
+
+                {q.booking_id ? (
+                  <div className="btn-row">
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      disabled={busyId === q.id}
+                      onClick={() => navigate(`/bookings/${q.booking_id}`)}
+                    >
+                      View Booking
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-navy btn-sm"
+                      disabled={busyId === q.id}
+                      onClick={() =>
+                        navigate(`/bookings/new?quotationId=${q.id}`, {
+                          state: { quotation: q },
+                        })
+                      }
+                    >
+                      Convert Again
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-navy btn-sm"
+                    disabled={busyId === q.id}
+                    onClick={() =>
+                      navigate(`/bookings/new?quotationId=${q.id}`, {
+                        state: { quotation: q },
+                      })
+                    }
+                  >
+                    📅 Convert to Booking
+                  </button>
+                )}
               </div>
             ))}
           </div>

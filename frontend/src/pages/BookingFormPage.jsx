@@ -41,6 +41,23 @@ function extractAdvanceInfo(b) {
   };
 }
 
+function extractQuotationServices(q) {
+  if (!q || !Array.isArray(q.sections)) return "";
+  return q.sections
+    .flatMap((sec) => (Array.isArray(sec.items) ? sec.items : []))
+    .map((item) => String(item || "").trim())
+    .filter(Boolean)
+    .join(", ");
+}
+
+function extractQuotationNotes(q) {
+  if (!q) return "";
+  const prefix = q.quotation_no ? `Converted from ${q.quotation_no}` : "";
+  const note = (q.note || "").trim();
+  if (prefix && note) return `${prefix} • ${note}`;
+  return prefix || note;
+}
+
 export function BookingFormPage() {
   const { id } = useParams();
   const locationState = useLocation().state;
@@ -48,12 +65,19 @@ export function BookingFormPage() {
   const navigate = useNavigate();
   const isEdit = Boolean(id);
   const presetDate = searchParams.get("date");
+  const quotationIdParam = searchParams.get("quotationId");
 
   const initialEditBooking = isEdit
     ? locationState?.booking || getCachedData(`booking:${id}`) || null
     : null;
+  const [sourceQuotation, setSourceQuotation] = useState(
+    !isEdit ? locationState?.quotation || null : null
+  );
 
-  const [loading, setLoading] = useState(isEdit && !initialEditBooking);
+  const [loading, setLoading] = useState(
+    (isEdit && !initialEditBooking) ||
+      (!isEdit && Boolean(quotationIdParam) && !locationState?.quotation)
+  );
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [submitError, setSubmitError] = useState("");
@@ -62,7 +86,7 @@ export function BookingFormPage() {
   const [conflictWarningText, setConflictWarningText] = useState("");
 
   const [customerName, setCustomerName] = useState(
-    initialEditBooking?.customer_name || ""
+    initialEditBooking?.customer_name || sourceQuotation?.to_name || ""
   );
   const [phone, setPhone] = useState(initialEditBooking?.phone || "");
   const [eventDate, setEventDate] = useState(
@@ -75,9 +99,15 @@ export function BookingFormPage() {
     initialEditBooking ? formatTimeInput(initialEditBooking.end_time) : "22:00"
   );
   const [location, setLocation] = useState(initialEditBooking?.location || "");
-  const [services, setServices] = useState(initialEditBooking?.services || "");
+  const [services, setServices] = useState(
+    initialEditBooking?.services || extractQuotationServices(sourceQuotation)
+  );
   const [totalAmount, setTotalAmount] = useState(
-    initialEditBooking ? String(initialEditBooking.total_amount) : ""
+    initialEditBooking
+      ? String(initialEditBooking.total_amount)
+      : sourceQuotation?.total_amount != null
+        ? String(sourceQuotation.total_amount)
+        : ""
   );
   const initialAdvance = isEdit
     ? extractAdvanceInfo(initialEditBooking)
@@ -95,13 +125,36 @@ export function BookingFormPage() {
   const [workersNames, setWorkersNames] = useState(
     initialEditBooking?.workers_names || ""
   );
-  const [notes, setNotes] = useState(initialEditBooking?.notes || "");
+  const [notes, setNotes] = useState(
+    initialEditBooking?.notes || extractQuotationNotes(sourceQuotation)
+  );
 
   useEffect(() => {
     if (!isEdit && presetDate && isValidISODate(presetDate)) {
       setEventDate(presetDate);
     }
   }, [isEdit, presetDate]);
+
+  useEffect(() => {
+    if (isEdit || !quotationIdParam || sourceQuotation) return;
+    (async () => {
+      setLoading(true);
+      try {
+        const q = await api.getQuotation(quotationIdParam);
+        setSourceQuotation(q);
+        setCustomerName(q.to_name || "");
+        setServices(extractQuotationServices(q));
+        if (q.total_amount != null) {
+          setTotalAmount(String(q.total_amount));
+        }
+        setNotes(extractQuotationNotes(q));
+      } catch (err) {
+        setLoadError(err.message || "Could not load quotation details.");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [isEdit, quotationIdParam, sourceQuotation]);
 
   useEffect(() => {
     if (!id) return;
@@ -218,6 +271,19 @@ export function BookingFormPage() {
           advance_note: "Advance payment",
         });
         patchBookingInCache(created);
+        if (sourceQuotation?.id && !sourceQuotation.booking_id) {
+          void api
+            .updateQuotation(sourceQuotation.id, {
+              booking_id: created.id,
+              to_name: sourceQuotation.to_name,
+              from_name: sourceQuotation.from_name,
+              sections: sourceQuotation.sections,
+              total_label: sourceQuotation.total_label,
+              total_amount: sourceQuotation.total_amount,
+              note: sourceQuotation.note || null,
+            })
+            .catch(() => {});
+        }
         let whatsappAutoSent = created.whatsapp_status === "sent";
         let whatsappAutoOpened = false;
         let whatsappNeedsTap = false;
@@ -332,7 +398,15 @@ export function BookingFormPage() {
         ) : loadError ? (
           <div className="alert-error">{loadError}</div>
         ) : (
-          <form className="card" onSubmit={handleSubmit}>
+          <>
+            {!isEdit && sourceQuotation ? (
+              <div className="alert-info" style={{ fontWeight: 600 }}>
+                Converting <strong>{sourceQuotation.quotation_no}</strong> (
+                {sourceQuotation.to_name}) — enter phone, event date, time &amp;
+                venue to save the booking.
+              </div>
+            ) : null}
+            <form className="card" onSubmit={handleSubmit}>
             {submitError ? <div className="alert-error">{submitError}</div> : null}
 
             <div className="desktop-two-col-form">
@@ -566,6 +640,7 @@ export function BookingFormPage() {
                   : "Save Booking"}
             </button>
           </form>
+          </>
         )}
       </main>
 
