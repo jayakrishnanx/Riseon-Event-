@@ -4,6 +4,7 @@ import {
   api,
   getCachedAge,
   getCachedData,
+  invalidateQuotationsCache,
   patchBookingInCache,
   removeBookingFromCache,
   setCachedData,
@@ -295,22 +296,11 @@ export function BookingFormPage() {
           advance_method: advanceMethod,
           advance_paid_on: getTodayISO(),
           advance_note: "Advance payment",
+          quotation_id: sourceQuotation?.id || undefined,
         });
         patchBookingInCache(created);
-        if (sourceQuotation?.id && !sourceQuotation.booking_id) {
-          void api
-            .updateQuotation(sourceQuotation.id, {
-              booking_id: created.id,
-              to_name: sourceQuotation.to_name,
-              phone: sourceQuotation.phone || null,
-              venue: sourceQuotation.venue || null,
-              from_name: sourceQuotation.from_name,
-              sections: sourceQuotation.sections,
-              total_label: sourceQuotation.total_label,
-              total_amount: sourceQuotation.total_amount,
-              note: sourceQuotation.note || null,
-            })
-            .catch(() => {});
+        if (sourceQuotation?.id) {
+          invalidateQuotationsCache();
         }
         let whatsappAutoSent = created.whatsapp_status === "sent";
         let whatsappAutoOpened = false;

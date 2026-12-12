@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
@@ -26,6 +27,7 @@ def _serialize_quotation(q) -> QuotationResponse:
         total_amount=float(q.total_amount),
         note=q.note,
         pdf_url=f"/api/quotations/{q.id}/pdf",
+        converted_at=getattr(q, "converted_at", None),
         created_at=q.created_at,
     )
 
@@ -150,21 +152,24 @@ def update_quotation(
     except OSError:
         pass
 
-    quotation = store.update_quotation(
-        quotation_id,
-        {
-            "booking_id": payload.booking_id,
-            "to_name": payload.to_name,
-            "phone": payload.phone,
-            "venue": payload.venue,
-            "from_name": payload.from_name,
-            "sections": [s.model_dump() for s in payload.sections],
-            "total_label": payload.total_label,
-            "total_amount": round(float(payload.total_amount), 2),
-            "note": payload.note,
-            "pdf_path": str(output_path),
-        },
-    )
+    updates = {
+        "booking_id": payload.booking_id,
+        "to_name": payload.to_name,
+        "phone": payload.phone,
+        "venue": payload.venue,
+        "from_name": payload.from_name,
+        "sections": [s.model_dump() for s in payload.sections],
+        "total_label": payload.total_label,
+        "total_amount": round(float(payload.total_amount), 2),
+        "note": payload.note,
+        "pdf_path": str(output_path),
+    }
+    if payload.booking_id is not None and quotation.booking_id is None:
+        updates["converted_at"] = datetime.now(timezone.utc)
+    elif payload.booking_id is None:
+        updates["converted_at"] = None
+
+    quotation = store.update_quotation(quotation_id, updates)
     return _serialize_quotation(quotation)
 
 

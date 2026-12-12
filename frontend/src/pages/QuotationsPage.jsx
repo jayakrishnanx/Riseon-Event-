@@ -1,16 +1,35 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, getCachedData, setCachedData } from "../api/client";
+import {
+  api,
+  getCachedData,
+  invalidateQuotationsCache,
+  setCachedData,
+} from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { formatDate, formatINR } from "../utils/format";
 import { shareOrDownloadPdf, triggerBlobDownload } from "../utils/pdfShare";
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+function filterActiveQuotations(list) {
+  if (!Array.isArray(list)) return [];
+  const now = Date.now();
+  return list.filter((item) => {
+    if (!item?.converted_at) return true;
+    const convertedMs = new Date(item.converted_at).getTime();
+    return Number.isNaN(convertedMs) || now - convertedMs < ONE_DAY_MS;
+  });
+}
 
 export function QuotationsPage() {
   const navigate = useNavigate();
 
   const [search, setSearch] = useState("");
   const cacheKey = `quotations:${search}`;
-  const [items, setItems] = useState(() => getCachedData("quotations:") || []);
+  const [items, setItems] = useState(() =>
+    filterActiveQuotations(getCachedData("quotations:") || [])
+  );
   const [loading, setLoading] = useState(() => !getCachedData("quotations:"));
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
@@ -22,7 +41,7 @@ export function QuotationsPage() {
   const loadQuotations = useCallback(async () => {
     const cached = getCachedData(cacheKey);
     if (cached) {
-      setItems(cached);
+      setItems(filterActiveQuotations(cached));
       setLoading(false);
     } else {
       setLoading(true);
@@ -94,6 +113,7 @@ export function QuotationsPage() {
     setBusyId(target.id);
     try {
       await api.deleteQuotation(target.id);
+      invalidateQuotationsCache();
       setItems((prev) => prev.filter((item) => item.id !== target.id));
     } catch (err) {
       setError(err.message || "Could not delete quotation.");

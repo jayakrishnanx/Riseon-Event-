@@ -811,6 +811,11 @@ def run_due_backup_if_needed(
     http_client: httpx.Client | None = None,
 ) -> bool:
     """Run backup if auto-backup is enabled, connected, and interval has elapsed."""
+    try:
+        as_store(db).purge_expired_converted_quotations()
+    except Exception:
+        logger.exception("Failed purging expired converted quotations during sync")
+
     with _backup_lock:
         cfg = get_or_create_backup_config(db, settings)
         client_id, client_secret = resolve_google_client_creds(cfg, settings)

@@ -124,6 +124,7 @@ class BookingCreate(BookingBase):
     advance_method: PaymentMethod = PaymentMethod.CASH
     advance_paid_on: date | None = None
     advance_note: str | None = Field(default="Advance payment", max_length=500)
+    quotation_id: int | None = None
 
     @model_validator(mode="after")
     def validate_advance(self):
@@ -409,6 +410,7 @@ class QuotationResponse(BaseModel):
     total_amount: float
     note: str | None
     pdf_url: str
+    converted_at: datetime | None = None
     created_at: datetime
 
 

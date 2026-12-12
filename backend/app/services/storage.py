@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
 import threading
 import time as time_mod
 from typing import Any, Callable, Protocol, runtime_checkable
@@ -39,7 +40,7 @@ def _parse_time(val: Any) -> time:
 
 def _parse_datetime(val: Any) -> datetime:
     if isinstance(val, datetime):
-        return val
+        return val if val.tzinfo else val.replace(tzinfo=timezone.utc)
     if not val:
         return datetime.now(timezone.utc)
     raw = str(val).replace("Z", "+00:00")
@@ -51,6 +52,16 @@ def _parse_optional_datetime(val: Any) -> datetime | None:
     if val is None or val == "":
         return None
     return _parse_datetime(val)
+
+
+def _is_converted_quotation_expired(
+    converted_at: Any, now: datetime | None = None
+) -> bool:
+    parsed = _parse_optional_datetime(converted_at)
+    if parsed is None:
+        return False
+    ref = now or datetime.now(timezone.utc)
+    return (ref - parsed) >= timedelta(days=1)
 
 
 @dataclass
@@ -117,6 +128,7 @@ class QuotationRecord:
     note: str | None
     pdf_path: str
     created_at: datetime
+    converted_at: datetime | None = None
 
 
 @dataclass
@@ -247,6 +259,7 @@ class StorageBackend(Protocol):
     ) -> Any: ...
     def update_quotation(self, quotation_id: int, updates: dict[str, Any]) -> Any | None: ...
     def delete_quotation(self, quotation_id: int) -> Any | None: ...
+    def purge_expired_converted_quotations(self) -> int: ...
 
     def get_or_create_backup_config(self, settings: Settings) -> Any: ...
     def update_backup_config(self, settings: Settings, fields: dict[str, Any]) -> Any: ...
@@ -318,6 +331,9 @@ def _snapshot_from_records(
                 "total_label": q.total_label,
                 "total_amount": float(q.total_amount),
                 "note": q.note,
+                "converted_at": (
+                    q.converted_at.isoformat() if getattr(q, "converted_at", None) else None
+                ),
                 "created_at": q.created_at.isoformat() if q.created_at else None,
             }
             for q in quotations
@@ -607,7 +623,26 @@ class SqlStore:
         self.db.refresh(agreement)
         return agreement
 
+    def purge_expired_converted_quotations(self) -> int:
+        now = datetime.now(timezone.utc)
+        rows = (
+            self.db.query(Quotation)
+            .filter(Quotation.converted_at.isnot(None))
+            .all()
+        )
+        deleted = 0
+        for row in rows:
+            if _is_converted_quotation_expired(row.converted_at, now):
+                if row.pdf_path:
+                    Path(row.pdf_path).unlink(missing_ok=True)
+                self.db.delete(row)
+                deleted += 1
+        if deleted:
+            self.db.commit()
+        return deleted
+
     def list_quotations(self, q: str | None = None) -> list[Quotation]:
+        self.purge_expired_converted_quotations()
         query = self.db.query(Quotation)
         if q and q.strip():
             pattern = f"%{q.strip()}%"
@@ -620,7 +655,14 @@ class SqlStore:
         return query.order_by(Quotation.id.desc()).all()
 
     def get_quotation(self, quotation_id: int) -> Quotation | None:
-        return self.db.query(Quotation).filter(Quotation.id == quotation_id).first()
+        quotation = self.db.query(Quotation).filter(Quotation.id == quotation_id).first()
+        if quotation is not None and _is_converted_quotation_expired(quotation.converted_at):
+            if quotation.pdf_path:
+                Path(quotation.pdf_path).unlink(missing_ok=True)
+            self.db.delete(quotation)
+            self.db.commit()
+            return None
+        return quotation
 
     def create_quotation(
         self,
@@ -815,6 +857,7 @@ class FirestoreStore:
             note=doc.get("note"),
             pdf_path=doc.get("pdf_path", ""),
             created_at=_parse_datetime(doc.get("created_at")),
+            converted_at=_parse_optional_datetime(doc.get("converted_at")),
         )
 
     @staticmethod
@@ -1353,8 +1396,27 @@ class FirestoreStore:
         self.client.set_doc("agreements", agreement_id, doc)
         return self._to_agreement(doc)
 
+    def purge_expired_converted_quotations(self) -> int:
+        now = datetime.now(timezone.utc)
+        deleted = 0
+        for doc in self.client.list_docs("quotations"):
+            if _is_converted_quotation_expired(doc.get("converted_at"), now):
+                if doc.get("pdf_path"):
+                    Path(doc["pdf_path"]).unlink(missing_ok=True)
+                self.client.delete_doc("quotations", int(doc["id"]))
+                deleted += 1
+        return deleted
+
     def list_quotations(self, q: str | None = None) -> list[QuotationRecord]:
-        items = [self._to_quotation(d) for d in self.client.list_docs("quotations")]
+        now = datetime.now(timezone.utc)
+        items: list[QuotationRecord] = []
+        for d in self.client.list_docs("quotations"):
+            if _is_converted_quotation_expired(d.get("converted_at"), now):
+                if d.get("pdf_path"):
+                    Path(d["pdf_path"]).unlink(missing_ok=True)
+                self.client.delete_doc("quotations", int(d["id"]))
+                continue
+            items.append(self._to_quotation(d))
         if q and q.strip():
             needle = q.strip().lower()
             items = [
@@ -1370,7 +1432,14 @@ class FirestoreStore:
 
     def get_quotation(self, quotation_id: int) -> QuotationRecord | None:
         doc = self.client.get_doc("quotations", quotation_id)
-        return self._to_quotation(doc) if doc is not None else None
+        if doc is None:
+            return None
+        if _is_converted_quotation_expired(doc.get("converted_at")):
+            if doc.get("pdf_path"):
+                Path(doc["pdf_path"]).unlink(missing_ok=True)
+            self.client.delete_doc("quotations", quotation_id)
+            return None
+        return self._to_quotation(doc)
 
     def create_quotation(
         self,
@@ -1403,6 +1472,7 @@ class FirestoreStore:
             "total_amount": round(float(total_amount), 2),
             "note": note,
             "pdf_path": resolve_pdf_path(quotation_no),
+            "converted_at": None,
             "created_at": now.isoformat(),
         }
         self.client.set_doc("quotations", quotation_id, doc)
@@ -1415,7 +1485,7 @@ class FirestoreStore:
         if doc is None:
             return None
         for key, value in updates.items():
-            doc[key] = value
+            doc[key] = value.isoformat() if isinstance(value, datetime) else value
         self.client.set_doc("quotations", quotation_id, doc)
         return self._to_quotation(doc)
 

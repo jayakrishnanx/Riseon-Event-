@@ -97,6 +97,26 @@ export function markReadCacheStale() {
   READ_CACHE_TS.clear();
 }
 
+export function invalidateQuotationsCache() {
+  for (const key of Array.from(READ_CACHE.keys())) {
+    if (key.startsWith("quotations:")) {
+      READ_CACHE.delete(key);
+      READ_CACHE_TS.delete(key);
+    }
+  }
+  const existing = loadPersistedCacheMap();
+  let changed = false;
+  for (const key of Object.keys(existing)) {
+    if (key.startsWith("quotations:")) {
+      delete existing[key];
+      changed = true;
+    }
+  }
+  if (changed) {
+    savePersistedCacheMap(existing);
+  }
+}
+
 export function getCachedAge(key) {
   const ts = READ_CACHE_TS.get(key);
   return ts ? Date.now() - ts : Infinity;

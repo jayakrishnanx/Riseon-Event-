@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, datetime, time, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth import get_current_owner
@@ -96,6 +96,16 @@ def create_booking(
         advance_paid_on=payload.advance_paid_on,
         advance_note=payload.advance_note,
     )
+    if payload.quotation_id is not None:
+        quotation = store.get_quotation(payload.quotation_id)
+        if quotation is not None and quotation.booking_id is None:
+            store.update_quotation(
+                quotation.id,
+                {
+                    "booking_id": booking.id,
+                    "converted_at": datetime.now(timezone.utc),
+                },
+            )
     summary = serialize_booking_summary(booking)
     wa_status, wa_detail = send_booking_confirmation_whatsapp(summary)
     return BookingDetailResponse(

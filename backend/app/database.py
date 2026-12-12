@@ -93,6 +93,7 @@ def ensure_sqlite_columns(db_engine) -> None:
             needed_q = {
                 "phone": "VARCHAR(30)",
                 "venue": "VARCHAR(255)",
+                "converted_at": "DATETIME",
             }
             for col_name, col_type in needed_q.items():
                 if col_name not in existing_q:
