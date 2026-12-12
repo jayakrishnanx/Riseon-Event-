@@ -15,7 +15,6 @@ const MAX_SWIPE = 126;
 
 export function BookingCard({ booking, onBookingUpdated }) {
   const navigate = useNavigate();
-  const isUnpaid = booking.balance > 0;
   const canSwipeComplete = booking.status === "Confirmed";
 
   const [offsetX, setOffsetX] = useState(0);
@@ -196,24 +195,18 @@ export function BookingCard({ booking, onBookingUpdated }) {
           </div>
         </div>
 
-        <div className="money-bar">
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "flex-end",
+            paddingTop: 10,
+            borderTop: "1px solid var(--border-light)",
+            textAlign: "right",
+          }}
+        >
           <div>
             <div className="money-label">Total</div>
             <div className="money-val">{formatINR(booking.total_amount)}</div>
-          </div>
-          <div>
-            <div className="money-label">Paid</div>
-            <div className="money-val" style={{ color: "var(--green)" }}>
-              {formatINR(booking.paid_amount)}
-            </div>
-          </div>
-          <div
-            className={`balance-pill ${
-              isUnpaid ? "balance-unpaid" : "balance-paid"
-            }`}
-          >
-            <div className="money-label">Balance</div>
-            <div className="money-val">{formatINR(booking.balance)}</div>
           </div>
         </div>
       </div>
