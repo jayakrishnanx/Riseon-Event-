@@ -122,7 +122,7 @@ export function BookingDetailPage() {
 
   return (
     <div>
-      <header className="top-header">
+      <header className="top-header top-header-desktop-wide">
         <div className="top-header-left">
           <button
             type="button"

@@ -125,7 +125,7 @@ export function AddPaymentPage() {
 
   return (
     <div>
-      <header className="top-header">
+      <header className="top-header top-header-narrow">
         <div className="top-header-left">
           <button
             type="button"

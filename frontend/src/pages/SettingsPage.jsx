@@ -276,7 +276,7 @@ export function SettingsPage() {
 
   return (
     <div>
-      <header className="top-header">
+      <header className="top-header top-header-desktop-wide">
         <h1 className="top-header-title">Settings</h1>
       </header>
 
