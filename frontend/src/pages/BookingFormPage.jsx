@@ -528,12 +528,11 @@ export function BookingFormPage() {
               ) : null}
             </div>
 
-            <div className="alert-info">
-              <div style={{ fontWeight: 800, marginBottom: 10 }}>
-                Advance Payment (Optional)
-              </div>
+            <div style={{ marginBottom: 14 }}>
               <div className="field">
-                <label className="field-label">Advance Amount (₹)</label>
+                <label className="field-label">
+                  Advance Amount (₹) (Optional)
+                </label>
                 <input
                   className={`input ${
                     errors.advance_amount ? "input-error" : ""
