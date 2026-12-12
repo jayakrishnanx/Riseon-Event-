@@ -4,8 +4,6 @@ import {
   api,
   getCachedAge,
   getCachedData,
-  patchBookingInCache,
-  removeBookingFromCache,
   setCachedData,
 } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -58,7 +56,6 @@ export function BookingDetailPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const [confirmAction, setConfirmAction] = useState(null); // "cancel" | "delete" | { type: "delete_payment", payment }
   const [whatsappPromptOpen, setWhatsappPromptOpen] = useState(() =>
     Boolean(
       location.state?.whatsappNeedsTap && initialBooking?.status !== "Cancelled"
@@ -126,30 +123,6 @@ export function BookingDetailPage() {
     setWhatsappPromptOpen(false);
     if (location.state?.isNew) {
       navigate(location.pathname, { replace: true, state: { booking } });
-    }
-  };
-
-  const handleConfirmAction = async () => {
-    if (!booking) return;
-    const action = confirmAction;
-    setConfirmAction(null);
-    setBusy(true);
-    try {
-      if (action === "cancel") {
-        const updated = await api.updateBooking(booking.id, {
-          status: "Cancelled",
-        });
-        setBooking(updated);
-        patchBookingInCache(updated);
-      } else if (action === "delete") {
-        await api.deleteBooking(booking.id);
-        removeBookingFromCache(booking.id);
-        navigate("/bookings", { replace: true });
-      }
-    } catch (err) {
-      setError(err.message || "Action failed.");
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -451,26 +424,6 @@ export function BookingDetailPage() {
               >
                 Edit Booking
               </button>
-
-              {booking.status !== "Cancelled" ? (
-                <button
-                  type="button"
-                  className="btn btn-warn-outline"
-                  disabled={busy}
-                  onClick={() => setConfirmAction("cancel")}
-                >
-                  Cancel Booking
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                className="btn btn-danger-outline"
-                disabled={busy}
-                onClick={() => setConfirmAction("delete")}
-              >
-                Delete Booking
-              </button>
             </div>
             </div>
           </div>
@@ -487,22 +440,6 @@ export function BookingDetailPage() {
         confirmVariant="btn-green"
         onCancel={handleDismissWhatsApp}
         onConfirm={handleSendWhatsApp}
-      />
-
-      <ConfirmModal
-        open={confirmAction !== null}
-        title={confirmAction === "delete" ? "Delete Booking?" : "Cancel Booking?"}
-        message={
-          confirmAction === "delete"
-            ? `Permanently delete ${booking?.booking_no} (${booking?.customer_name}) and all its payments?`
-            : `Mark ${booking?.booking_no} (${booking?.customer_name}) as Cancelled?`
-        }
-        confirmLabel={confirmAction === "delete" ? "Delete" : "Yes, Cancel"}
-        confirmVariant={
-          confirmAction === "delete" ? "btn-danger-outline" : "btn-warn-outline"
-        }
-        onCancel={() => setConfirmAction(null)}
-        onConfirm={() => void handleConfirmAction()}
       />
     </div>
   );

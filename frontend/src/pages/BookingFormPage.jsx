@@ -5,6 +5,7 @@ import {
   getCachedAge,
   getCachedData,
   patchBookingInCache,
+  removeBookingFromCache,
   setCachedData,
 } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -71,6 +72,9 @@ export function BookingFormPage() {
       (!isEdit && Boolean(quotationIdParam) && !locationState?.quotation)
   );
   const [saving, setSaving] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [bookingAction, setBookingAction] = useState(null); // "cancel" | "delete"
+  const [bookingNo, setBookingNo] = useState(initialEditBooking?.booking_no || "");
   const [loadError, setLoadError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [errors, setErrors] = useState({});
@@ -159,6 +163,7 @@ export function BookingFormPage() {
       try {
         const b = await api.getBooking(id);
         setCachedData(`booking:${id}`, b);
+        setBookingNo(b.booking_no || "");
         setCustomerName(b.customer_name);
         setPhone(b.phone);
         setEventDate(b.event_date);
@@ -184,6 +189,32 @@ export function BookingFormPage() {
       }
     })();
   }, [id]);
+
+  const handleBookingAction = async () => {
+    if (!isEdit || !id || !bookingAction) return;
+    const action = bookingAction;
+    setBookingAction(null);
+    setActionBusy(true);
+    setSubmitError("");
+    try {
+      if (action === "cancel") {
+        const updated = await api.updateBooking(id, { status: "Cancelled" });
+        patchBookingInCache(updated);
+        navigate(`/bookings/${id}`, {
+          replace: true,
+          state: { booking: updated },
+        });
+      } else if (action === "delete") {
+        await api.deleteBooking(id);
+        removeBookingFromCache(id);
+        navigate("/bookings", { replace: true });
+      }
+    } catch (err) {
+      setSubmitError(err.message || "Action failed.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   const validate = () => {
     const next = {};
@@ -630,13 +661,43 @@ export function BookingFormPage() {
               </div>
             </div>
 
-            <button className="btn btn-primary desktop-submit-btn" type="submit" disabled={saving}>
+            <button
+              className="btn btn-primary desktop-submit-btn"
+              type="submit"
+              disabled={saving || actionBusy}
+            >
               {saving
                 ? "Saving..."
                 : isEdit
                   ? "Save Changes"
                   : "Save Booking"}
             </button>
+
+            {isEdit ? (
+              <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
+                {status !== "Cancelled" ? (
+                  <button
+                    type="button"
+                    className="btn btn-warn-outline desktop-submit-btn"
+                    style={{ marginTop: 0 }}
+                    disabled={saving || actionBusy}
+                    onClick={() => setBookingAction("cancel")}
+                  >
+                    {actionBusy ? "Please wait..." : "Cancel Booking"}
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  className="btn btn-danger-outline desktop-submit-btn"
+                  style={{ marginTop: 0 }}
+                  disabled={saving || actionBusy}
+                  onClick={() => setBookingAction("delete")}
+                >
+                  {actionBusy ? "Please wait..." : "Delete Booking"}
+                </button>
+              </div>
+            ) : null}
           </form>
           </>
         )}
@@ -666,6 +727,22 @@ export function BookingFormPage() {
           setConflictWarningText("");
           void commitSave();
         }}
+      />
+
+      <ConfirmModal
+        open={bookingAction !== null}
+        title={bookingAction === "delete" ? "Delete Booking?" : "Cancel Booking?"}
+        message={
+          bookingAction === "delete"
+            ? `Permanently delete ${bookingNo || "this booking"}${customerName ? ` (${customerName})` : ""} and all its payments?`
+            : `Mark ${bookingNo || "this booking"}${customerName ? ` (${customerName})` : ""} as Cancelled?`
+        }
+        confirmLabel={bookingAction === "delete" ? "Delete" : "Yes, Cancel"}
+        confirmVariant={
+          bookingAction === "delete" ? "btn-danger-outline" : "btn-warn-outline"
+        }
+        onCancel={() => setBookingAction(null)}
+        onConfirm={() => void handleBookingAction()}
       />
     </div>
   );
