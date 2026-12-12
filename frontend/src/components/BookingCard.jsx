@@ -15,6 +15,7 @@ const MAX_SWIPE = 126;
 
 export function BookingCard({ booking, onBookingUpdated }) {
   const navigate = useNavigate();
+  const isUnpaid = booking.balance > 0;
   const canSwipeComplete = booking.status === "Confirmed";
 
   const [offsetX, setOffsetX] = useState(0);
@@ -169,6 +170,33 @@ export function BookingCard({ booking, onBookingUpdated }) {
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <h3 className="customer-name">{booking.customer_name}</h3>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 6,
+                marginTop: 5,
+              }}
+            >
+              <span
+                className="soft-pill soft-pill-blue"
+                style={{ padding: "3px 9px", fontSize: 12.5, borderRadius: 8 }}
+              >
+                {formatDate(booking.event_date)}
+              </span>
+              <span
+                className="soft-pill"
+                style={{
+                  padding: "3px 9px",
+                  fontSize: 12.5,
+                  borderRadius: 8,
+                  color: "var(--text)",
+                }}
+              >
+                {booking.location}
+              </span>
+            </div>
           </div>
           <a
             href={`tel:${booking.phone}`}
@@ -182,31 +210,24 @@ export function BookingCard({ booking, onBookingUpdated }) {
           </a>
         </div>
 
-        <div className="booking-meta-bar">
-          <div>
-            <div className="money-label">Date</div>
-            <div className="money-val">{formatDate(booking.event_date)}</div>
-          </div>
-          <div style={{ textAlign: "right", minWidth: 0 }}>
-            <div className="money-label">Venue</div>
-            <div className="money-val" style={{ overflowWrap: "break-word" }}>
-              {booking.location}
-            </div>
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            paddingTop: 10,
-            borderTop: "1px solid var(--border-light)",
-            textAlign: "right",
-          }}
-        >
+        <div className="money-bar">
           <div>
             <div className="money-label">Total</div>
             <div className="money-val">{formatINR(booking.total_amount)}</div>
+          </div>
+          <div>
+            <div className="money-label">Paid</div>
+            <div className="money-val" style={{ color: "var(--green)" }}>
+              {formatINR(booking.paid_amount)}
+            </div>
+          </div>
+          <div
+            className={`balance-pill ${
+              isUnpaid ? "balance-unpaid" : "balance-paid"
+            }`}
+          >
+            <div className="money-label">Balance</div>
+            <div className="money-val">{formatINR(booking.balance)}</div>
           </div>
         </div>
       </div>
