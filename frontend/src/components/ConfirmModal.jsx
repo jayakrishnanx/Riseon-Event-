@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 
 export function ConfirmModal({
   open,
@@ -12,9 +13,14 @@ export function ConfirmModal({
 }) {
   if (!open) return null;
 
-  return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true">
-      <div className="modal-card">
+  const modal = (
+    <div
+      className="modal-backdrop"
+      role="alertdialog"
+      aria-modal="true"
+      onClick={onCancel}
+    >
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <h2 className="modal-title">{title}</h2>
         <p className="modal-body">{message}</p>
         <div className="btn-row">
@@ -32,4 +38,8 @@ export function ConfirmModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(modal, document.body)
+    : modal;
 }

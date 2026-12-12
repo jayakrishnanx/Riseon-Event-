@@ -721,13 +721,18 @@ export function BookingFormPage() {
 
       <ConfirmModal
         open={bookingAction !== null}
-        title={bookingAction === "delete" ? "Delete Booking?" : "Cancel Booking?"}
+        title={
+          bookingAction === "delete"
+            ? "⚠️ Delete Booking?"
+            : "⚠️ Cancel Booking?"
+        }
         message={
           bookingAction === "delete"
-            ? `Permanently delete ${bookingNo || "this booking"}${customerName ? ` (${customerName})` : ""} and all its payments?`
-            : `Mark ${bookingNo || "this booking"}${customerName ? ` (${customerName})` : ""} as Cancelled?`
+            ? `Are you sure you want to permanently delete ${bookingNo || "this booking"}${customerName ? ` (${customerName})` : ""} and all its payments? This cannot be undone.`
+            : `Are you sure you want to mark ${bookingNo || "this booking"}${customerName ? ` (${customerName})` : ""} as Cancelled?`
         }
-        confirmLabel={bookingAction === "delete" ? "Delete" : "Yes, Cancel"}
+        confirmLabel={bookingAction === "delete" ? "Yes, Delete" : "Yes, Cancel"}
+        cancelLabel="Keep Booking"
         confirmVariant={
           bookingAction === "delete" ? "btn-danger-outline" : "btn-warn-outline"
         }
