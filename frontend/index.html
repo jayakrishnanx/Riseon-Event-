@@ -19,6 +19,63 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var timer = setTimeout(function () {
+          var root = document.getElementById("root");
+          if (root && root.childElementCount > 0) return;
+          var key = "riseon_boot_recover";
+          var tried = false;
+          try {
+            tried = sessionStorage.getItem(key) === "1";
+          } catch (e) {}
+          if (!tried && navigator.onLine !== false) {
+            try {
+              sessionStorage.setItem(key, "1");
+            } catch (e) {}
+            var jobs = [];
+            if ("serviceWorker" in navigator) {
+              jobs.push(
+                navigator.serviceWorker
+                  .getRegistrations()
+                  .then(function (regs) {
+                    return Promise.all(
+                      regs.map(function (r) {
+                        return r.unregister();
+                      })
+                    );
+                  })
+              );
+            }
+            if ("caches" in window) {
+              jobs.push(
+                caches.keys().then(function (names) {
+                  return Promise.all(
+                    names.map(function (n) {
+                      return caches.delete(n);
+                    })
+                  );
+                })
+              );
+            }
+            Promise.all(jobs).finally(function () {
+              window.location.reload();
+            });
+            return;
+          }
+          if (root) {
+            root.innerHTML =
+              '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:sans-serif;background:#f7f8fc;color:#141824;text-align:center;"><div><h2 style="margin:0 0 8px;font-size:20px;">Unable to load app</h2><p style="margin:0 0 16px;color:#6b7280;font-size:14px;">Please tap Reload to fetch the latest version.</p><button onclick="location.reload()" style="padding:12px 22px;border:none;border-radius:12px;background:#635bff;color:#fff;font-weight:700;font-size:15px;cursor:pointer;">Reload App</button></div></div>';
+          }
+        }, 4000);
+        window.__riseonBootMounted = function () {
+          clearTimeout(timer);
+          try {
+            sessionStorage.removeItem("riseon_boot_recover");
+          } catch (e) {}
+        };
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

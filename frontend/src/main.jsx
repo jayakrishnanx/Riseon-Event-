@@ -75,8 +75,70 @@ registerSW({
   },
 });
 
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  handleRecover = async () => {
+    try {
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ("caches" in window) {
+        const names = await caches.keys();
+        await Promise.all(names.map((n) => caches.delete(n)));
+      }
+    } catch {
+      // ignore cleanup errors
+    }
+    window.location.reload();
+  };
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="login-wrap" style={{ textAlign: "center" }}>
+          <div className="card" style={{ padding: 24 }}>
+            <h2 style={{ margin: "0 0 8px", fontSize: 20 }}>
+              Something went wrong
+            </h2>
+            <p className="muted-text" style={{ margin: "0 0 16px" }}>
+              {this.state.error?.message || "A display error occurred."}
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={this.handleRecover}
+            >
+              Reload App
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+window.addEventListener("vite:preloadError", () => {
+  window.location.reload();
+});
+
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <App />
+    <AppErrorBoundary>
+      <App />
+    </AppErrorBoundary>
   </React.StrictMode>
 );
+
+if (typeof window.__riseonBootMounted === "function") {
+  window.__riseonBootMounted();
+}
