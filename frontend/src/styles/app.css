@@ -1216,9 +1216,13 @@ input[type="time"].input::-webkit-date-and-time-value {
     box-shadow: none;
   }
 
+  .app-content {
+    padding-top: 58px;
+  }
+
   .top-header {
     position: static;
-    padding: 20px 32px 0;
+    padding: 14px 32px 0;
     background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -1226,14 +1230,14 @@ input[type="time"].input::-webkit-date-and-time-value {
   }
 
   .top-header-title {
-    font-size: 24px;
+    font-size: 22px;
   }
 
   .page-body {
     width: 100%;
     max-width: 100%;
     margin: 0;
-    padding: 18px 32px 32px;
+    padding: 12px 32px 24px;
   }
 
   .page-body-narrow {
@@ -1340,22 +1344,23 @@ input[type="time"].input::-webkit-date-and-time-value {
   }
 
   .bottom-nav {
-    order: -1;
-    position: sticky;
+    position: fixed;
     top: 0;
     bottom: auto;
-    left: auto;
-    right: auto;
+    left: 0;
+    right: 0;
     width: 100%;
+    height: 58px;
+    z-index: 50;
     border-top-left-radius: 0;
     border-top-right-radius: 0;
     border-top: none;
     border-bottom: 1px solid var(--border);
-    background: rgba(255, 255, 255, 0.96);
+    background: rgba(255, 255, 255, 0.97);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 32px;
+    padding: 8px 32px;
     gap: 16px;
     box-shadow: 0 4px 20px rgba(20, 24, 36, 0.04);
   }
@@ -1429,44 +1434,53 @@ input[type="time"].input::-webkit-date-and-time-value {
   .date-strip {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 12px;
-    padding: 2px 0 12px;
+    gap: 10px;
+    padding: 0 0 10px;
+    margin-bottom: 4px;
   }
 
   .date-pill {
-    min-height: 62px;
-    border-radius: 18px;
+    min-height: 50px;
+    border-radius: 14px;
+    flex-direction: row;
+    gap: 8px;
+    padding: 6px 10px;
   }
 
   .calendar-desktop-split {
     display: grid;
-    grid-template-columns: minmax(0, 1.65fr) minmax(340px, 1fr);
-    gap: 28px;
+    grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+    gap: 24px;
     align-items: start;
   }
 
+  .calendar-left-col .section-head {
+    margin: 4px 0 8px !important;
+  }
+
   .calendar-left-col .card {
-    padding: 16px 20px !important;
+    padding: 12px 16px !important;
+    margin-bottom: 0;
   }
 
   .calendar-left-col .cal-header {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
   .calendar-left-col .cal-weekdays,
   .calendar-left-col .cal-grid {
-    gap: 6px;
+    gap: 4px;
   }
 
   .calendar-left-col .cal-weekday {
-    font-size: 13px;
-    padding-bottom: 6px;
+    font-size: 12.5px;
+    padding-bottom: 4px;
   }
 
   .calendar-left-col .cal-day {
-    min-height: 62px;
-    border-radius: 14px;
-    padding: 6px 4px;
+    min-height: clamp(42px, 5.6vh, 56px);
+    border-radius: 12px;
+    padding: 3px 4px;
     transition: background-color 0.12s ease, border-color 0.12s ease;
   }
 
@@ -1476,20 +1490,24 @@ input[type="time"].input::-webkit-date-and-time-value {
   }
 
   .calendar-left-col .cal-day-num {
-    font-size: 18px;
+    font-size: 16px;
   }
 
   .calendar-left-col .cal-dot {
-    margin-top: 6px;
-    min-width: 24px;
-    height: 21px;
-    font-size: 12px;
-    padding: 0 7px;
+    margin-top: 2px;
+    min-width: 20px;
+    height: 18px;
+    font-size: 11px;
+    padding: 0 6px;
   }
 
   .calendar-right-col {
     position: sticky;
-    top: 82px;
+    top: 74px;
+  }
+
+  .calendar-right-col .section-head {
+    margin: 4px 0 8px;
   }
 
   .desktop-two-col-form {
