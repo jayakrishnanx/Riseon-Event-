@@ -50,14 +50,6 @@ function extractQuotationServices(q) {
     .join(", ");
 }
 
-function extractQuotationNotes(q) {
-  if (!q) return "";
-  const prefix = q.quotation_no ? `Converted from ${q.quotation_no}` : "";
-  const note = (q.note || "").trim();
-  if (prefix && note) return `${prefix} • ${note}`;
-  return prefix || note;
-}
-
 export function BookingFormPage() {
   const { id } = useParams();
   const locationState = useLocation().state;
@@ -125,9 +117,7 @@ export function BookingFormPage() {
   const [workersNames, setWorkersNames] = useState(
     initialEditBooking?.workers_names || ""
   );
-  const [notes, setNotes] = useState(
-    initialEditBooking?.notes || extractQuotationNotes(sourceQuotation)
-  );
+  const [notes, setNotes] = useState(initialEditBooking?.notes || "");
 
   useEffect(() => {
     if (!isEdit && presetDate && isValidISODate(presetDate)) {
@@ -147,7 +137,6 @@ export function BookingFormPage() {
         if (q.total_amount != null) {
           setTotalAmount(String(q.total_amount));
         }
-        setNotes(extractQuotationNotes(q));
       } catch (err) {
         setLoadError(err.message || "Could not load quotation details.");
       } finally {
