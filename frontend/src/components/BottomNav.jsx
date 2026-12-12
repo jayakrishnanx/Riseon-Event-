@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 
 const NON_KEYBOARD_INPUT_TYPES = new Set([
   "button",
@@ -24,7 +24,13 @@ function isEditableElement(el) {
 }
 
 export function BottomNav() {
+  const location = useLocation();
   const [hideForKeyboard, setHideForKeyboard] = useState(false);
+
+  const isBookingsActive =
+    location.pathname === "/bookings" ||
+    (location.pathname.startsWith("/bookings/") &&
+      location.pathname !== "/bookings/new");
 
   useEffect(() => {
     let blurTimer = null;
@@ -32,12 +38,28 @@ export function BottomNav() {
       window.matchMedia("(max-width: 768px)").matches ||
       window.matchMedia("(pointer: coarse)").matches;
 
+    const resetViewportVars = () => {
+      const rootStyle = document.documentElement.style;
+      rootStyle.removeProperty("--vv-top");
+      rootStyle.removeProperty("--vv-bottom");
+      rootStyle.removeProperty("--vv-height");
+    };
+
     const updateKeyboardState = () => {
       const vv = window.visualViewport;
       const viewportShrunk =
         Boolean(vv) && window.innerHeight - vv.height > 130;
       const mobileInputActive =
         isMobileViewport() && isEditableElement(document.activeElement);
+
+      if (viewportShrunk && vv) {
+        const rootStyle = document.documentElement.style;
+        rootStyle.setProperty("--vv-top", `${Math.max(0, vv.offsetTop)}px`);
+        rootStyle.setProperty("--vv-bottom", "auto");
+        rootStyle.setProperty("--vv-height", `${vv.height}px`);
+      } else {
+        resetViewportVars();
+      }
       setHideForKeyboard(viewportShrunk || mobileInputActive);
     };
 
@@ -57,12 +79,15 @@ export function BottomNav() {
     document.addEventListener("focusin", handleFocusIn);
     document.addEventListener("focusout", handleFocusOut);
     window.visualViewport?.addEventListener("resize", updateKeyboardState);
+    window.visualViewport?.addEventListener("scroll", updateKeyboardState);
 
     return () => {
       if (blurTimer) clearTimeout(blurTimer);
+      resetViewportVars();
       document.removeEventListener("focusin", handleFocusIn);
       document.removeEventListener("focusout", handleFocusOut);
       window.visualViewport?.removeEventListener("resize", updateKeyboardState);
+      window.visualViewport?.removeEventListener("scroll", updateKeyboardState);
     };
   }, []);
 
@@ -87,11 +112,11 @@ export function BottomNav() {
 
       <NavLink
         to="/bookings"
-        className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+        className={() => `nav-item ${isBookingsActive ? "active" : ""}`}
       >
-        {({ isActive }) => (
+        {() => (
           <>
-            {isActive ? <span className="nav-active-pip" /> : null}
+            {isBookingsActive ? <span className="nav-active-pip" /> : null}
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
