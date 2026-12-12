@@ -4,13 +4,13 @@ import { api, getCachedAge, getCachedData, setCachedData } from "../api/client";
 import { BookingCard } from "../components/BookingCard";
 import { DateInput } from "../components/DateInput";
 
-const STATUS_OPTIONS = ["", "Confirmed", "Completed", "Cancelled"];
+const STATUS_OPTIONS = ["Confirmed", "Completed", "Cancelled", ""];
 
 export function BookingListPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("Confirmed");
   const [allBookings, setAllBookings] = useState(
     () => getCachedData("bookings:||") || []
   );
