@@ -7,7 +7,7 @@ import {
   setCachedData,
 } from "../api/client";
 import { DateInput } from "../components/DateInput";
-import { formatINR, getTodayISO, isValidISODate } from "../utils/format";
+import { getTodayISO, isValidISODate } from "../utils/format";
 
 const METHODS = ["Cash", "UPI", "Bank"];
 
@@ -114,15 +114,6 @@ export function AddPaymentPage() {
     }
   };
 
-  const numAmount = Number(amount);
-  const previewBalance = booking
-    ? Math.round(
-        (booking.balance -
-          (!Number.isNaN(numAmount) && numAmount > 0 ? numAmount : 0)) *
-          100
-      ) / 100
-    : 0;
-
   return (
     <div>
       <header className="top-header top-header-narrow">
@@ -146,48 +137,7 @@ export function AddPaymentPage() {
         ) : booking ? (
           <>
             <div className="card">
-              <div className="booking-no" style={{ marginBottom: 8 }}>
-                {booking.booking_no} • {booking.customer_name}
-              </div>
-              <div className="two-col">
-                <div>
-                  <div className="money-label">Current Balance</div>
-                  <div
-                    className="money-val"
-                    style={{
-                      fontSize: 22,
-                      color:
-                        booking.balance > 0 ? "var(--red)" : "var(--green)",
-                    }}
-                  >
-                    {formatINR(booking.balance)}
-                  </div>
-                </div>
-                <div style={{ textAlign: "right" }}>
-                  <div className="money-label">After Payment</div>
-                  <div
-                    className="money-val"
-                    style={{
-                      fontSize: 22,
-                      color:
-                        previewBalance > 0 ? "var(--amber)" : "var(--green)",
-                    }}
-                  >
-                    {formatINR(previewBalance)}
-                  </div>
-                </div>
-              </div>
-
-              {booking.balance > 0 ? (
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  style={{ marginTop: 12 }}
-                  onClick={() => setAmount(String(booking.balance))}
-                >
-                  Fill Full Balance ({formatINR(booking.balance)})
-                </button>
-              ) : null}
+              <div className="customer-name">{booking.customer_name}</div>
             </div>
 
             <form className="card" onSubmit={handleSubmit}>
