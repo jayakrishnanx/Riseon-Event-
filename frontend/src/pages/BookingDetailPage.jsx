@@ -137,7 +137,7 @@ export function BookingDetailPage() {
         </div>
       </header>
 
-      <main className="page-body page-body-narrow">
+      <main className="page-body page-body-desktop-wide">
         {loading ? (
           <div className="center-state">Loading booking details...</div>
         ) : error ? (
@@ -153,8 +153,9 @@ export function BookingDetailPage() {
             </button>
           </div>
         ) : booking ? (
-          <>
-            <div className="card">
+          <div className="desktop-split-grid">
+            <div className="desktop-split-col">
+              <div className="card">
               <div className="booking-top">
                 <span className="booking-no">{booking.booking_no}</span>
                 <span className={`badge badge-${booking.status}`}>
@@ -178,103 +179,105 @@ export function BookingDetailPage() {
               </a>
             </div>
 
-            <div className="card">
-              <div className="money-bar" style={{ borderTop: "none", paddingTop: 0 }}>
-                <div>
-                  <div className="money-label">Total</div>
-                  <div className="money-val">{formatINR(booking.total_amount)}</div>
+              <div className="card">
+                <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
+                  Event Details
+                </h3>
+                <div className="detail-row">
+                  <div className="detail-label">Date</div>
+                  <div className="detail-value">{formatDate(booking.event_date)}</div>
                 </div>
-                <div>
-                  <div className="money-label">Paid</div>
-                  <div className="money-val" style={{ color: "var(--green)" }}>
-                    {formatINR(booking.paid_amount)}
+                <div className="detail-row">
+                  <div className="detail-label">Time</div>
+                  <div className="detail-value">
+                    {formatTime(booking.start_time)} – {formatTime(booking.end_time)}
                   </div>
                 </div>
-                <div
-                  className={`balance-pill ${
-                    booking.balance > 0 ? "balance-unpaid" : "balance-paid"
-                  }`}
+                <div className="detail-row">
+                  <div className="detail-label">Location</div>
+                  <div className="detail-value">{booking.location}</div>
+                </div>
+                <div className="detail-row">
+                  <div className="detail-label">Services</div>
+                  <div className="detail-value">{booking.services}</div>
+                </div>
+                {booking.light_sound_team_name ? (
+                  <div className="detail-row">
+                    <div className="detail-label">Light &amp; Sound Team</div>
+                    <div className="detail-value">{booking.light_sound_team_name}</div>
+                  </div>
+                ) : null}
+                {booking.dj_artist_name ? (
+                  <div className="detail-row">
+                    <div className="detail-label">DJ Artist</div>
+                    <div className="detail-value">{booking.dj_artist_name}</div>
+                  </div>
+                ) : null}
+                {booking.workers_names ? (
+                  <div className="detail-row">
+                    <div className="detail-label">Workers</div>
+                    <div className="detail-value">{booking.workers_names}</div>
+                  </div>
+                ) : null}
+                {booking.notes ? (
+                  <div className="detail-row">
+                    <div className="detail-label">Notes</div>
+                    <div className="detail-value">{booking.notes}</div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="desktop-split-col">
+              <div className="card">
+                <div className="money-bar" style={{ borderTop: "none", paddingTop: 0 }}>
+                  <div>
+                    <div className="money-label">Total</div>
+                    <div className="money-val">{formatINR(booking.total_amount)}</div>
+                  </div>
+                  <div>
+                    <div className="money-label">Paid</div>
+                    <div className="money-val" style={{ color: "var(--green)" }}>
+                      {formatINR(booking.paid_amount)}
+                    </div>
+                  </div>
+                  <div
+                    className={`balance-pill ${
+                      booking.balance > 0 ? "balance-unpaid" : "balance-paid"
+                    }`}
+                  >
+                    <div className="money-label">Balance</div>
+                    <div className="money-val">{formatINR(booking.balance)}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="btn-row" style={{ marginBottom: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-green"
+                  onClick={() => navigate(`/bookings/${booking.id}/payment`)}
                 >
-                  <div className="money-label">Balance</div>
-                  <div className="money-val">{formatINR(booking.balance)}</div>
-                </div>
+                  + Add Payment
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-navy"
+                  onClick={() => navigate(`/bookings/${booking.id}/agreement`)}
+                >
+                  Generate Agreement
+                </button>
               </div>
-            </div>
-
-            <div className="btn-row" style={{ marginBottom: 10 }}>
               <button
                 type="button"
-                className="btn btn-green"
-                onClick={() => navigate(`/bookings/${booking.id}/payment`)}
+                className="btn btn-outline"
+                style={{ marginBottom: 12 }}
+                onClick={() =>
+                  navigate(`/quotations/new?bookingId=${booking.id}`)
+                }
               >
-                + Add Payment
+                📄 Create Quotation for This Event
               </button>
-              <button
-                type="button"
-                className="btn btn-navy"
-                onClick={() => navigate(`/bookings/${booking.id}/agreement`)}
-              >
-                Generate Agreement
-              </button>
-            </div>
-            <button
-              type="button"
-              className="btn btn-outline"
-              style={{ marginBottom: 12 }}
-              onClick={() =>
-                navigate(`/quotations/new?bookingId=${booking.id}`)
-              }
-            >
-              📄 Create Quotation for This Event
-            </button>
-
-            <div className="card">
-              <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
-                Event Details
-              </h3>
-              <div className="detail-row">
-                <div className="detail-label">Date</div>
-                <div className="detail-value">{formatDate(booking.event_date)}</div>
-              </div>
-              <div className="detail-row">
-                <div className="detail-label">Time</div>
-                <div className="detail-value">
-                  {formatTime(booking.start_time)} – {formatTime(booking.end_time)}
-                </div>
-              </div>
-              <div className="detail-row">
-                <div className="detail-label">Location</div>
-                <div className="detail-value">{booking.location}</div>
-              </div>
-              <div className="detail-row">
-                <div className="detail-label">Services</div>
-                <div className="detail-value">{booking.services}</div>
-              </div>
-              {booking.light_sound_team_name ? (
-                <div className="detail-row">
-                  <div className="detail-label">Light &amp; Sound Team</div>
-                  <div className="detail-value">{booking.light_sound_team_name}</div>
-                </div>
-              ) : null}
-              {booking.dj_artist_name ? (
-                <div className="detail-row">
-                  <div className="detail-label">DJ Artist</div>
-                  <div className="detail-value">{booking.dj_artist_name}</div>
-                </div>
-              ) : null}
-              {booking.workers_names ? (
-                <div className="detail-row">
-                  <div className="detail-label">Workers</div>
-                  <div className="detail-value">{booking.workers_names}</div>
-                </div>
-              ) : null}
-              {booking.notes ? (
-                <div className="detail-row">
-                  <div className="detail-label">Notes</div>
-                  <div className="detail-value">{booking.notes}</div>
-                </div>
-              ) : null}
-            </div>
 
             <div className="card">
               <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
@@ -447,7 +450,8 @@ export function BookingDetailPage() {
                 Delete Booking
               </button>
             </div>
-          </>
+            </div>
+          </div>
         ) : null}
       </main>
 

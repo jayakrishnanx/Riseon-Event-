@@ -280,7 +280,7 @@ export function SettingsPage() {
         <h1 className="top-header-title">Settings</h1>
       </header>
 
-      <main className="page-body page-body-narrow">
+      <main className="page-body page-body-desktop-wide">
         {error ? <div className="alert-error">{error}</div> : null}
         {message ? (
           <div
@@ -296,11 +296,13 @@ export function SettingsPage() {
           </div>
         ) : null}
 
-        {!isMobilePhone ? (
-          <div className="card desktop-only-card">
-            <div className="booking-top">
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
-                Google Drive Auto-Backup
+        <div className="desktop-split-grid">
+          <div className="desktop-split-col">
+            {!isMobilePhone ? (
+              <div className="card desktop-only-card">
+                <div className="booking-top">
+                  <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
+                    Google Drive Auto-Backup
               </h2>
               {gdrive ? (
                 <span
@@ -550,11 +552,13 @@ export function SettingsPage() {
             ) : null}
           </div>
         ) : null}
+          </div>
 
-        {!isMobilePhone ? (
-          <div className="card desktop-only-card">
-            <h2 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
-              Manual Database Download
+          <div className="desktop-split-col">
+            {!isMobilePhone ? (
+              <div className="card desktop-only-card">
+                <h2 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
+                  Manual Database Download
             </h2>
             <p style={{ margin: "0 0 12px", color: "var(--text-sec)" }}>
               Download a snapshot copy of your database directly to this
@@ -647,6 +651,8 @@ export function SettingsPage() {
           >
             Sign Out
           </button>
+        </div>
+          </div>
         </div>
       </main>
 

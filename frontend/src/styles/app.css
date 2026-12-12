@@ -1249,7 +1249,11 @@ input[type="time"].input::-webkit-date-and-time-value {
   }
 
   .page-body-narrow {
-    max-width: 820px;
+    max-width: 880px;
+  }
+
+  .page-body-desktop-wide {
+    max-width: 1240px;
   }
 
   .hero-greeting {
@@ -1397,5 +1401,24 @@ input[type="time"].input::-webkit-date-and-time-value {
   .calendar-left-col {
     position: sticky;
     top: 84px;
+  }
+
+  .desktop-two-col-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .desktop-submit-btn {
+    max-width: 340px;
+    margin-top: 8px;
+  }
+
+  .desktop-split-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
   }
 }

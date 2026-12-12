@@ -304,7 +304,7 @@ export function BookingFormPage() {
         </div>
       </header>
 
-      <main className="page-body page-body-narrow">
+      <main className="page-body page-body-desktop-wide">
         {loading ? (
           <div className="center-state">Loading booking...</div>
         ) : loadError ? (
@@ -313,7 +313,9 @@ export function BookingFormPage() {
           <form className="card" onSubmit={handleSubmit}>
             {submitError ? <div className="alert-error">{submitError}</div> : null}
 
-            <div className="field">
+            <div className="desktop-two-col-form">
+              <div className="desktop-form-col">
+                <div className="field">
               <label className="field-label">
                 Customer Name <span className="field-req">*</span>
               </label>
@@ -413,8 +415,10 @@ export function BookingFormPage() {
                 <div className="error-msg">{errors.services}</div>
               ) : null}
             </div>
+              </div>
 
-            <div className="field">
+              <div className="desktop-form-col">
+                <div className="field">
               <label className="field-label">
                 Total Amount (₹) <span className="field-req">*</span>
               </label>
@@ -529,8 +533,10 @@ export function BookingFormPage() {
                 onChange={(e) => setNotes(e.target.value)}
               />
             </div>
+              </div>
+            </div>
 
-            <button className="btn btn-primary" type="submit" disabled={saving}>
+            <button className="btn btn-primary desktop-submit-btn" type="submit" disabled={saving}>
               {saving
                 ? "Saving..."
                 : isEdit

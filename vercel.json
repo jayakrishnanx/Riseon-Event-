@@ -63,9 +63,6 @@
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
     { "source": "/docs", "destination": { "service": "backend" } },
     { "source": "/openapi.json", "destination": { "service": "backend" } },
-    {
-      "source": "/((?!api/|assets/|icons/|docs|openapi\\.json|sw\\.js$|manifest\\.webmanifest$|workbox-).*)",
-      "destination": { "service": "frontend" }
-    }
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
   ]
 }
