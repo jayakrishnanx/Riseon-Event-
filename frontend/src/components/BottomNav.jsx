@@ -76,6 +76,15 @@ export function BottomNav() {
 
   return (
     <nav className="bottom-nav" aria-label="Main navigation">
+      <div className="desktop-nav-brand">
+        <img
+          src="/icons/icon-192.png"
+          alt="Riseon"
+          className="desktop-nav-logo"
+        />
+        <span className="desktop-nav-title">Riseon Event</span>
+      </div>
+      <div className="nav-items-group">
       <NavLink
         to="/dashboard"
         className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
@@ -175,6 +184,7 @@ export function BottomNav() {
           </>
         )}
       </NavLink>
+      </div>
     </nav>
   );
 }
