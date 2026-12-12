@@ -269,7 +269,7 @@ export function QuotationsPage() {
                     </button>
                     <button
                       type="button"
-                      className="btn btn-navy btn-sm"
+                      className="btn btn-magic-agreement btn-sm"
                       disabled={busyId === q.id}
                       onClick={() =>
                         navigate(`/bookings/new?quotationId=${q.id}`, {
@@ -283,7 +283,7 @@ export function QuotationsPage() {
                 ) : (
                   <button
                     type="button"
-                    className="btn btn-navy btn-sm"
+                    className="btn btn-magic-agreement btn-sm"
                     disabled={busyId === q.id}
                     onClick={() =>
                       navigate(`/bookings/new?quotationId=${q.id}`, {

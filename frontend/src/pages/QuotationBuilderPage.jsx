@@ -551,7 +551,7 @@ export function QuotationBuilderPage() {
             {savedQuotation && !savedQuotation.booking_id ? (
               <button
                 type="button"
-                className="btn btn-navy"
+                className="btn btn-magic-agreement"
                 style={{ marginTop: 10 }}
                 disabled={busy}
                 onClick={() =>
