@@ -48,6 +48,21 @@ export function buildBookingConfirmationMessage(booking) {
   return lines.join("\n");
 }
 
+function isMobileDevice() {
+  if (typeof navigator === "undefined" || typeof window === "undefined") {
+    return false;
+  }
+  const ua = navigator.userAgent || "";
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) {
+    return true;
+  }
+  return (
+    typeof window.matchMedia === "function" &&
+    (window.matchMedia("(max-width: 768px)").matches ||
+      window.matchMedia("(pointer: coarse)").matches)
+  );
+}
+
 export function openWhatsAppConfirmation(
   booking,
   { allowRedirectFallback = true } = {}
@@ -55,11 +70,19 @@ export function openWhatsAppConfirmation(
   const waPhone = formatWhatsAppPhone(booking?.phone);
   if (!waPhone) return "invalid";
   const text = buildBookingConfirmationMessage(booking);
-  const url = `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
-  const win = window.open(url, "_blank", "noopener,noreferrer");
+  const encodedText = encodeURIComponent(text);
+
+  if (isMobileDevice()) {
+    const appUrl = `whatsapp://send?phone=${waPhone}&text=${encodedText}`;
+    window.location.href = appUrl;
+    return "opened";
+  }
+
+  const webUrl = `https://wa.me/${waPhone}?text=${encodedText}`;
+  const win = window.open(webUrl, "_blank", "noopener,noreferrer");
   if (win) return "opened";
   if (allowRedirectFallback) {
-    window.location.assign(url);
+    window.location.assign(webUrl);
     return "opened";
   }
   return "blocked";
