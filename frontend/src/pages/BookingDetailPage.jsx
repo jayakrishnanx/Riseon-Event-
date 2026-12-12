@@ -8,7 +8,6 @@ import {
 } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { formatDate, formatINR, formatTime } from "../utils/format";
-import { shareOrDownloadPdf, triggerBlobDownload } from "../utils/pdfShare";
 import { openWhatsAppConfirmation } from "../utils/whatsapp";
 
 function findCachedBooking(bookingId, locationState) {
@@ -37,7 +36,6 @@ export function BookingDetailPage() {
   const navigate = useNavigate();
 
   const initialBooking = findCachedBooking(id, location.state);
-  const initialAgreements = getCachedData(`agreements:${id}`) || [];
   const isJustCreated = Boolean(location.state?.isNew && location.state?.booking);
   const [waBanner, setWaBanner] = useState(() => {
     if (location.state?.whatsappAutoSent) {
@@ -50,11 +48,9 @@ export function BookingDetailPage() {
   });
 
   const [booking, setBooking] = useState(initialBooking);
-  const [agreements, setAgreements] = useState(initialAgreements);
   const [loading, setLoading] = useState(!initialBooking);
   const [detailsFetching, setDetailsFetching] = useState(false);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
 
   const [whatsappPromptOpen, setWhatsappPromptOpen] = useState(() =>
     Boolean(
@@ -82,7 +78,6 @@ export function BookingDetailPage() {
         const full = await api.getBookingDetails(id);
         const { agreements: ags = [], ...bookingDetail } = full;
         setBooking(bookingDetail);
-        setAgreements(ags);
         setCachedData(`booking:${id}`, bookingDetail);
         setCachedData(`agreements:${id}`, ags);
       } catch (err) {
@@ -316,106 +311,11 @@ export function BookingDetailPage() {
                   Generate Agreement
                 </button>
               </div>
-              <button
-                type="button"
-                className="btn btn-outline"
-                style={{ marginBottom: 12 }}
-                onClick={() =>
-                  navigate(`/quotations/new?bookingId=${booking.id}`, {
-                    state: {
-                      fromBooking: true,
-                      backTo: `/bookings/${booking.id}`,
-                      booking,
-                    },
-                  })
-                }
-              >
-                📄 Create Quotation for This Event
-              </button>
-
-            <div className="card">
-              <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
-                Agreement Versions ({agreements.length})
-              </h3>
-              {detailsFetching && agreements.length === 0 && !getCachedData(`agreements:${id}`) ? (
-                <div style={{ color: "var(--text-muted)" }}>
-                  Checking agreements...
-                </div>
-              ) : agreements.length === 0 ? (
-                <div style={{ color: "var(--text-muted)" }}>
-                  No agreements generated yet. Tap <strong>Generate Agreement</strong> above.
-                </div>
-              ) : (
-                agreements.map((ag) => (
-                  <div key={ag.id} className="detail-row">
-                    <div style={{ fontWeight: 800, fontSize: 16 }}>
-                      Version {ag.version} •{" "}
-                      {formatINR(ag.form_data?.total_amount || booking.total_amount)}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 14,
-                        color: "var(--text-sec)",
-                        marginBottom: 8,
-                      }}
-                    >
-                      {formatDate(ag.created_at.slice(0, 10))}
-                    </div>
-                    <div className="btn-row">
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-sm"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            const blob = await api.downloadAgreementBlob(ag.id);
-                            triggerBlobDownload(
-                              blob,
-                              `${booking.booking_no}_Agreement_v${ag.version}.pdf`
-                            );
-                          } catch (err) {
-                            setError(err.message || "Download failed.");
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        Download PDF
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-green btn-sm"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            const blob = await api.downloadAgreementBlob(ag.id);
-                            await shareOrDownloadPdf(
-                              blob,
-                              `${booking.booking_no}_Agreement_v${ag.version}.pdf`,
-                              `${booking.customer_name} Agreement v${ag.version}`
-                            );
-                          } catch (err) {
-                            setError(err.message || "Share failed.");
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        Share (WhatsApp)
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
 
             <div style={{ display: "grid", gap: 10 }}>
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={busy}
                 onClick={() =>
                   navigate(`/bookings/${booking.id}/edit`, {
                     state: { booking },
