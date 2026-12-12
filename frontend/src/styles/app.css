@@ -1209,6 +1209,12 @@ input[type="time"].input::-webkit-date-and-time-value {
     background-color: var(--bg);
   }
 
+  html,
+  body {
+    font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto,
+      Helvetica, Arial, sans-serif;
+  }
+
   .app-shell {
     max-width: 100%;
     width: 100%;
