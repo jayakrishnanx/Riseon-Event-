@@ -48,14 +48,19 @@ export function buildBookingConfirmationMessage(booking) {
   return lines.join("\n");
 }
 
-export function openWhatsAppConfirmation(booking) {
+export function openWhatsAppConfirmation(
+  booking,
+  { allowRedirectFallback = true } = {}
+) {
   const waPhone = formatWhatsAppPhone(booking?.phone);
-  if (!waPhone) return false;
+  if (!waPhone) return "invalid";
   const text = buildBookingConfirmationMessage(booking);
   const url = `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
   const win = window.open(url, "_blank", "noopener,noreferrer");
-  if (!win) {
+  if (win) return "opened";
+  if (allowRedirectFallback) {
     window.location.assign(url);
+    return "opened";
   }
-  return true;
+  return "blocked";
 }

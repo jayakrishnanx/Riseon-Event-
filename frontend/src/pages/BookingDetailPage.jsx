@@ -41,6 +41,15 @@ export function BookingDetailPage() {
   const initialBooking = findCachedBooking(id, location.state);
   const initialAgreements = getCachedData(`agreements:${id}`) || [];
   const isJustCreated = Boolean(location.state?.isNew && location.state?.booking);
+  const [waBanner, setWaBanner] = useState(() => {
+    if (location.state?.whatsappAutoSent) {
+      return "✓ Booking confirmation was automatically sent on WhatsApp.";
+    }
+    if (location.state?.whatsappAutoOpened) {
+      return "✓ WhatsApp opened with the event confirmation message ready to send.";
+    }
+    return "";
+  });
 
   const [booking, setBooking] = useState(initialBooking);
   const [agreements, setAgreements] = useState(initialAgreements);
@@ -50,8 +59,10 @@ export function BookingDetailPage() {
   const [busy, setBusy] = useState(false);
 
   const [confirmAction, setConfirmAction] = useState(null); // "cancel" | "delete" | { type: "delete_payment", payment }
-  const [whatsappPromptOpen, setWhatsappPromptOpen] = useState(
-    () => Boolean(isJustCreated && initialBooking?.status !== "Cancelled")
+  const [whatsappPromptOpen, setWhatsappPromptOpen] = useState(() =>
+    Boolean(
+      location.state?.whatsappNeedsTap && initialBooking?.status !== "Cancelled"
+    )
   );
 
   const loadData = useCallback(
@@ -103,9 +114,11 @@ export function BookingDetailPage() {
     if (location.state?.isNew) {
       navigate(location.pathname, { replace: true, state: { booking } });
     }
-    const opened = openWhatsAppConfirmation(booking);
-    if (!opened) {
+    const outcome = openWhatsAppConfirmation(booking);
+    if (outcome === "invalid") {
       setError("Client phone number is invalid for WhatsApp.");
+    } else if (outcome === "opened") {
+      setWaBanner("WhatsApp opened with the event confirmation message.");
     }
   };
 
@@ -176,7 +189,21 @@ export function BookingDetailPage() {
             </button>
           </div>
         ) : booking ? (
-          <div className="desktop-split-grid">
+          <>
+            {waBanner ? (
+              <div
+                className="alert-info"
+                style={{
+                  background: "var(--green-soft)",
+                  color: "var(--green)",
+                  borderColor: "var(--green)",
+                  fontWeight: 700,
+                }}
+              >
+                {waBanner}
+              </div>
+            ) : null}
+            <div className="desktop-split-grid">
             <div className="desktop-split-col">
               <div className="card">
               <div className="booking-top">
@@ -486,6 +513,7 @@ export function BookingDetailPage() {
             </div>
             </div>
           </div>
+          </>
         ) : null}
       </main>
 

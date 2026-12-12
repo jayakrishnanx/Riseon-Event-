@@ -201,6 +201,8 @@ class BookingSummaryResponse(BaseModel):
 
 class BookingDetailResponse(BookingSummaryResponse):
     payments: list[PaymentResponse] = []
+    whatsapp_status: str | None = None
+    whatsapp_detail: str | None = None
 
 
 class ConflictCheckResponse(BaseModel):

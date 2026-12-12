@@ -260,3 +260,56 @@ def test_calendar_and_database_backup(client: TestClient, auth_headers: dict[str
     backup_res = client.get("/api/backup", headers=auth_headers)
     assert backup_res.status_code == 200
     assert backup_res.content.startswith(b"SQLite format 3\x00")
+
+
+def test_whatsapp_auto_confirmation_on_booking_create(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    monkeypatch,
+):
+    from app.config import get_settings
+    from app.services import whatsapp as wa_service
+
+    # Without Cloud API credentials, booking still succeeds and reports not_configured
+    res_unconfigured = client.post(
+        "/api/bookings",
+        json=_sample_booking(customer_name="No API Client", phone="9876543210"),
+        headers=auth_headers,
+    )
+    assert res_unconfigured.status_code == 201
+    assert res_unconfigured.json()["whatsapp_status"] == "not_configured"
+
+    # With Cloud API credentials, POST /api/bookings automatically sends via Graph API
+    settings = get_settings()
+    monkeypatch.setattr(settings, "whatsapp_access_token", "test-wa-token")
+    monkeypatch.setattr(settings, "whatsapp_phone_number_id", "1234567890")
+    captured = {}
+
+    class DummyResp:
+        status_code = 200
+        text = '{"messages":[{"id":"wamid.123"}]}'
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["json"] = json
+        return DummyResp()
+
+    monkeypatch.setattr(wa_service.httpx, "post", fake_post)
+
+    res_sent = client.post(
+        "/api/bookings",
+        json=_sample_booking(
+            customer_name="Auto WA Client",
+            phone="09876543210",
+            event_date="2026-12-20",
+        ),
+        headers=auth_headers,
+    )
+    assert res_sent.status_code == 201
+    data = res_sent.json()
+    assert data["whatsapp_status"] == "sent"
+    assert "graph.facebook.com" in captured["url"]
+    assert captured["json"]["to"] == "919876543210"
+    assert "Auto WA Client" in captured["json"]["text"]["body"]
+

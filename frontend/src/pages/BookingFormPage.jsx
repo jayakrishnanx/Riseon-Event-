@@ -17,6 +17,7 @@ import {
   isValidISODate,
   isValidPhone,
 } from "../utils/format";
+import { openWhatsAppConfirmation } from "../utils/whatsapp";
 
 const STATUSES = ["Confirmed", "Completed", "Cancelled"];
 const PAYMENT_METHODS = ["Cash", "UPI", "Bank"];
@@ -217,9 +218,30 @@ export function BookingFormPage() {
           advance_note: "Advance payment",
         });
         patchBookingInCache(created);
+        let whatsappAutoSent = created.whatsapp_status === "sent";
+        let whatsappAutoOpened = false;
+        let whatsappNeedsTap = false;
+
+        if (!whatsappAutoSent && created.status !== "Cancelled") {
+          const outcome = openWhatsAppConfirmation(created, {
+            allowRedirectFallback: false,
+          });
+          if (outcome === "opened") {
+            whatsappAutoOpened = true;
+          } else if (outcome === "blocked") {
+            whatsappNeedsTap = true;
+          }
+        }
+
         navigate(`/bookings/${created.id}`, {
           replace: true,
-          state: { booking: created, isNew: true },
+          state: {
+            booking: created,
+            isNew: true,
+            whatsappAutoSent,
+            whatsappAutoOpened,
+            whatsappNeedsTap,
+          },
         });
       }
     } catch (err) {

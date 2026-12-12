@@ -17,6 +17,7 @@ from app.schemas import (
 )
 from app.services.bookings import serialize_booking_summary
 from app.services.storage import StorageBackend, get_store
+from app.services.whatsapp import send_booking_confirmation_whatsapp
 
 
 router = APIRouter(prefix="/api", tags=["Bookings & Payments"])
@@ -96,9 +97,12 @@ def create_booking(
         advance_note=payload.advance_note,
     )
     summary = serialize_booking_summary(booking)
+    wa_status, wa_detail = send_booking_confirmation_whatsapp(summary)
     return BookingDetailResponse(
         **summary.model_dump(),
         payments=[PaymentResponse.model_validate(p) for p in booking.payments],
+        whatsapp_status=wa_status,
+        whatsapp_detail=wa_detail,
     )
 
 
@@ -110,9 +114,12 @@ def get_booking(
 ) -> BookingDetailResponse:
     booking = _get_booking_or_404(store, booking_id)
     summary = serialize_booking_summary(booking)
+    wa_status, wa_detail = send_booking_confirmation_whatsapp(summary)
     return BookingDetailResponse(
         **summary.model_dump(),
         payments=[PaymentResponse.model_validate(p) for p in booking.payments],
+        whatsapp_status=wa_status,
+        whatsapp_detail=wa_detail,
     )
 
 
@@ -196,9 +203,12 @@ def update_booking(
             detail="Booking not found",
         )
     summary = serialize_booking_summary(booking)
+    wa_status, wa_detail = send_booking_confirmation_whatsapp(summary)
     return BookingDetailResponse(
         **summary.model_dump(),
         payments=[PaymentResponse.model_validate(p) for p in booking.payments],
+        whatsapp_status=wa_status,
+        whatsapp_detail=wa_detail,
     )
 
 

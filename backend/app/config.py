@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     firebase_private_key: str = ""
     firebase_database_id: str = "(default)"
 
+    # Optional Meta WhatsApp Cloud API settings for silent background confirmation
+    whatsapp_access_token: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_api_version: str = "v21.0"
+    whatsapp_template_name: str = ""
+    whatsapp_template_lang: str = "en"
+
     model_config = SettingsConfigDict(
         env_file=str(BASE_DIR / ".env"),
         env_file_encoding="utf-8",
@@ -106,6 +113,13 @@ class Settings(BaseSettings):
     @property
     def firebase_enabled(self) -> bool:
         return self.firebase_credentials is not None
+
+    @property
+    def whatsapp_enabled(self) -> bool:
+        return bool(
+            self.whatsapp_access_token.strip()
+            and self.whatsapp_phone_number_id.strip()
+        )
 
     @property
     def cors_origins_list(self) -> list[str]:
