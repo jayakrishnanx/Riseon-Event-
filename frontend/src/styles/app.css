@@ -1241,12 +1241,12 @@ input[type="time"].input::-webkit-date-and-time-value {
   }
 
   .page-body-narrow {
-    max-width: 760px;
+    max-width: 580px;
     margin: 0 auto;
   }
 
   .top-header-narrow {
-    max-width: 760px;
+    max-width: 580px;
     margin: 0 auto;
   }
 
