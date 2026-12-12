@@ -145,9 +145,6 @@ export function BookingDetailPage() {
         await api.deleteBooking(booking.id);
         removeBookingFromCache(booking.id);
         navigate("/bookings", { replace: true });
-      } else if (action?.type === "delete_payment") {
-        await api.deletePayment(action.payment.id);
-        await loadData(true);
       }
     } catch (err) {
       setError(err.message || "Action failed.");
@@ -286,6 +283,23 @@ export function BookingDetailPage() {
                     <div className="detail-value">{booking.notes}</div>
                   </div>
                 ) : null}
+                {!Array.isArray(booking.payments) && detailsFetching ? (
+                  <div className="detail-row">
+                    <div className="detail-label">Payments</div>
+                    <div className="detail-value" style={{ color: "var(--text-muted)" }}>
+                      Loading payment details...
+                    </div>
+                  </div>
+                ) : (
+                  (booking.payments || []).map((p) => (
+                    <div key={p.id} className="detail-row">
+                      <div className="detail-label">{p.note || "Payment"}</div>
+                      <div className="detail-value">
+                        {formatINR(p.amount)} • {p.method} • {formatDate(p.paid_on)}
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
 
@@ -345,65 +359,6 @@ export function BookingDetailPage() {
               >
                 📄 Create Quotation for This Event
               </button>
-
-            <div className="card">
-              <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
-                Payment History ({(booking.payments || []).length})
-              </h3>
-              {!Array.isArray(booking.payments) && detailsFetching ? (
-                <div style={{ color: "var(--text-muted)" }}>
-                  Loading payment history...
-                </div>
-              ) : (booking.payments || []).length === 0 ? (
-                <div style={{ color: "var(--text-muted)" }}>
-                  No payments recorded yet.
-                </div>
-              ) : (
-                (booking.payments || []).map((p) => (
-                  <div
-                    key={p.id}
-                    className="detail-row"
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 10,
-                    }}
-                  >
-                    <div>
-                      <div
-                        style={{
-                          fontSize: 18,
-                          fontWeight: 800,
-                          color: "var(--green)",
-                        }}
-                      >
-                        {formatINR(p.amount)}
-                      </div>
-                      <div style={{ fontSize: 15, color: "var(--text-sec)" }}>
-                        {p.method} • {formatDate(p.paid_on)}
-                      </div>
-                      {p.note ? (
-                        <div style={{ fontSize: 14, color: "var(--text-muted)" }}>
-                          {p.note}
-                        </div>
-                      ) : null}
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-danger-outline btn-sm"
-                      style={{ width: "auto" }}
-                      disabled={busy}
-                      onClick={() =>
-                        setConfirmAction({ type: "delete_payment", payment: p })
-                      }
-                    >
-                      Delete
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
 
             <div className="card">
               <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
@@ -536,29 +491,15 @@ export function BookingDetailPage() {
 
       <ConfirmModal
         open={confirmAction !== null}
-        title={
-          confirmAction === "delete"
-            ? "Delete Booking?"
-            : confirmAction?.type === "delete_payment"
-              ? "Delete Payment?"
-              : "Cancel Booking?"
-        }
+        title={confirmAction === "delete" ? "Delete Booking?" : "Cancel Booking?"}
         message={
           confirmAction === "delete"
             ? `Permanently delete ${booking?.booking_no} (${booking?.customer_name}) and all its payments?`
-            : confirmAction?.type === "delete_payment"
-              ? `Remove payment of ${formatINR(confirmAction.payment.amount)} (${confirmAction.payment.method})? Balance will update automatically.`
-              : `Mark ${booking?.booking_no} (${booking?.customer_name}) as Cancelled?`
+            : `Mark ${booking?.booking_no} (${booking?.customer_name}) as Cancelled?`
         }
-        confirmLabel={
-          confirmAction === "delete" || confirmAction?.type === "delete_payment"
-            ? "Delete"
-            : "Yes, Cancel"
-        }
+        confirmLabel={confirmAction === "delete" ? "Delete" : "Yes, Cancel"}
         confirmVariant={
-          confirmAction === "delete" || confirmAction?.type === "delete_payment"
-            ? "btn-danger-outline"
-            : "btn-warn-outline"
+          confirmAction === "delete" ? "btn-danger-outline" : "btn-warn-outline"
         }
         onCancel={() => setConfirmAction(null)}
         onConfirm={() => void handleConfirmAction()}
