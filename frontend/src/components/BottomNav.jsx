@@ -56,7 +56,7 @@ export function BottomNav() {
       const mobileInputActive =
         isMobileViewport() && isEditableElement(document.activeElement);
 
-      if (viewportShrunk && vv) {
+      if (viewportShrunk && mobileInputActive && vv) {
         const rootStyle = document.documentElement.style;
         rootStyle.setProperty("--vv-top", `${Math.max(0, vv.offsetTop)}px`);
         rootStyle.setProperty("--vv-bottom", "auto");

@@ -50,8 +50,6 @@
 
 html,
 body {
-  position: fixed;
-  inset: 0;
   margin: 0;
   padding: 0;
   width: 100%;
@@ -889,7 +887,7 @@ input[type="time"].input::-webkit-date-and-time-value {
   border-top-right-radius: 24px;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  padding: 6px 4px calc(8px + var(--safe-bottom));
+  padding: 6px 4px max(8px, var(--safe-bottom));
   z-index: 40;
   box-shadow: 0 -6px 24px rgba(20, 24, 36, 0.06);
 }
