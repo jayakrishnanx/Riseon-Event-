@@ -188,7 +188,13 @@ class StorageBackend(Protocol):
         advance_paid_on: date | None,
         advance_note: str | None,
     ) -> Any: ...
-    def update_booking(self, booking_id: int, updates: dict[str, Any]) -> Any | None: ...
+    def update_booking(
+        self,
+        booking_id: int,
+        updates: dict[str, Any],
+        *,
+        settle_balance: bool = False,
+    ) -> Any | None: ...
     def delete_booking(self, booking_id: int) -> bool: ...
 
     def add_payment(
@@ -446,7 +452,13 @@ class SqlStore:
             advance_note=advance_note,
         )
 
-    def update_booking(self, booking_id: int, updates: dict[str, Any]) -> Booking | None:
+    def update_booking(
+        self,
+        booking_id: int,
+        updates: dict[str, Any],
+        *,
+        settle_balance: bool = False,
+    ) -> Booking | None:
         booking = self.get_booking(booking_id)
         if booking is None:
             return None
@@ -456,7 +468,21 @@ class SqlStore:
             raise ValueError("End time must be after start time")
         for field_name, value in updates.items():
             setattr(booking, field_name, value)
+        if settle_balance and booking.status == BookingStatus.COMPLETED.value:
+            paid = round(sum(float(p.amount) for p in booking.payments), 2)
+            remaining = round(float(booking.total_amount) - paid, 2)
+            if remaining > 0:
+                self.db.add(
+                    Payment(
+                        booking_id=booking.id,
+                        amount=remaining,
+                        method="Cash",
+                        paid_on=date.today(),
+                        note="Completed event balance",
+                    )
+                )
         self.db.commit()
+        self.db.expire(booking)
         return self.get_booking(booking_id)
 
     def delete_booking(self, booking_id: int) -> bool:
@@ -1018,7 +1044,11 @@ class FirestoreStore:
         return self._to_booking(doc, payments)
 
     def update_booking(
-        self, booking_id: int, updates: dict[str, Any]
+        self,
+        booking_id: int,
+        updates: dict[str, Any],
+        *,
+        settle_balance: bool = False,
     ) -> BookingRecord | None:
         with ThreadPoolExecutor(max_workers=2) as pool:
             doc_fut = pool.submit(self.client.get_doc, "bookings", booking_id)
@@ -1039,13 +1069,36 @@ class FirestoreStore:
                 doc[key] = value.isoformat()
             else:
                 doc[key] = value
-        self.client.set_doc("bookings", booking_id, doc)
 
         payments = [
             self._to_payment(p)
             for p in pay_docs
             if int(p["booking_id"]) == booking_id
         ]
+        remaining = 0.0
+        if settle_balance and doc.get("status") == BookingStatus.COMPLETED.value:
+            paid = round(sum(float(p.amount) for p in payments), 2)
+            remaining = round(float(doc["total_amount"]) - paid, 2)
+
+        if remaining > 0:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                b_fut = pool.submit(self.client.set_doc, "bookings", booking_id, doc)
+                seq_fut = pool.submit(self.client.next_sequence, "payments")
+                b_fut.result()
+                payment_id = seq_fut.result()
+            payment_doc = {
+                "id": payment_id,
+                "booking_id": booking_id,
+                "amount": remaining,
+                "method": "Cash",
+                "paid_on": date.today().isoformat(),
+                "note": "Completed event balance",
+            }
+            self.client.set_doc("payments", payment_id, payment_doc)
+            payments.append(self._to_payment(payment_doc))
+        else:
+            self.client.set_doc("bookings", booking_id, doc)
+
         payments.sort(key=lambda p: (p.paid_on, p.id), reverse=True)
         return self._to_booking(doc, payments)
 

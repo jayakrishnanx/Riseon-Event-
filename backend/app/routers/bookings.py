@@ -153,6 +153,7 @@ def update_booking(
     _owner=Depends(get_current_owner),
 ) -> BookingDetailResponse:
     raw_updates = payload.model_dump(exclude_unset=True)
+    settle_balance = bool(raw_updates.pop("settle_balance", False))
 
     cleaned_updates = {}
     for field, value in raw_updates.items():
@@ -164,7 +165,9 @@ def update_booking(
             cleaned_updates[field] = value
 
     try:
-        booking = store.update_booking(booking_id, cleaned_updates)
+        booking = store.update_booking(
+            booking_id, cleaned_updates, settle_balance=settle_balance
+        )
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

@@ -214,24 +214,50 @@ export function DashboardPage() {
                   booking={b}
                   onBookingUpdated={(updated, isOptimistic) => {
                     if (updated) {
-                      setData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              upcoming_bookings: prev.upcoming_bookings
-                                .map((item) =>
-                                  item.id === updated.id
-                                    ? { ...item, ...updated }
-                                    : item
-                                )
-                                .filter(
-                                  (item) =>
-                                    item.status !== "Cancelled" &&
-                                    item.status !== "Completed"
-                                ),
-                            }
-                          : prev
-                      );
+                      setData((prev) => {
+                        if (!prev) return prev;
+                        const prevBooking = prev.upcoming_bookings.find(
+                          (item) => item.id === updated.id
+                        );
+                        let nextMonthTotal = prev.month_total_amount;
+                        let nextMonthPaid = prev.month_paid_amount;
+                        let nextMonthBalance = prev.month_balance;
+                        if (
+                          isOptimistic &&
+                          prevBooking &&
+                          updated.status === "Completed" &&
+                          prevBooking.status !== "Completed" &&
+                          prevBooking.event_date?.startsWith(prev.current_month)
+                        ) {
+                          const totalAmt = Number(prevBooking.total_amount || 0);
+                          const pendingAmt = Math.max(0, Number(prevBooking.balance || 0));
+                          nextMonthTotal = Math.round((nextMonthTotal + totalAmt) * 100) / 100;
+                          nextMonthPaid = Math.round((nextMonthPaid + pendingAmt) * 100) / 100;
+                          nextMonthBalance = Math.max(
+                            0,
+                            Math.round((nextMonthBalance - pendingAmt) * 100) / 100
+                          );
+                        }
+                        const next = {
+                          ...prev,
+                          month_total_amount: nextMonthTotal,
+                          month_paid_amount: nextMonthPaid,
+                          month_balance: nextMonthBalance,
+                          upcoming_bookings: prev.upcoming_bookings
+                            .map((item) =>
+                              item.id === updated.id
+                                ? { ...item, ...updated }
+                                : item
+                            )
+                            .filter(
+                              (item) =>
+                                item.status !== "Cancelled" &&
+                                item.status !== "Completed"
+                            ),
+                        };
+                        setCachedData("dashboard", next);
+                        return next;
+                      });
                     }
                     if (!isOptimistic) void loadDashboard(true);
                   }}

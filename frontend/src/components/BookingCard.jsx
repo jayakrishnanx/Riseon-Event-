@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, patchBookingInCache } from "../api/client";
+import { ConfirmModal } from "./ConfirmModal";
 import { formatDate, formatINR, formatTime } from "../utils/format";
 
 function getInitials(name) {
@@ -20,6 +21,7 @@ export function BookingCard({ booking, onBookingUpdated }) {
   const [offsetX, setOffsetX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const startRef = useRef({ x: 0, y: 0, active: false, locked: null });
   const didSwipeRef = useRef(false);
@@ -27,7 +29,14 @@ export function BookingCard({ booking, onBookingUpdated }) {
   const markCompleted = async () => {
     if (completing) return;
     setCompleting(true);
-    const optimistic = { ...booking, status: "Completed" };
+    const totalAmt = Number(booking.total_amount || 0);
+    const paidAmt = Math.max(Number(booking.paid_amount || 0), totalAmt);
+    const optimistic = {
+      ...booking,
+      status: "Completed",
+      paid_amount: paidAmt,
+      balance: 0,
+    };
     patchBookingInCache(optimistic);
     setOffsetX(0);
     if (onBookingUpdated) {
@@ -36,6 +45,7 @@ export function BookingCard({ booking, onBookingUpdated }) {
     try {
       const updated = await api.updateBooking(booking.id, {
         status: "Completed",
+        settle_balance: true,
       });
       patchBookingInCache(updated);
       if (onBookingUpdated) {
@@ -89,8 +99,8 @@ export function BookingCard({ booking, onBookingUpdated }) {
     setDragging(false);
 
     if (offsetX <= COMPLETE_THRESHOLD) {
-      setOffsetX(-110);
-      void markCompleted();
+      setOffsetX(0);
+      setConfirmOpen(true);
     } else {
       setOffsetX(0);
     }
@@ -105,7 +115,8 @@ export function BookingCard({ booking, onBookingUpdated }) {
   };
 
   return (
-    <div className="swipe-wrap">
+    <>
+      <div className="swipe-wrap">
       {canSwipeComplete ? (
         <div className="swipe-bg" aria-hidden="true">
           <span>{completing ? "Marking..." : "✓ Complete"}</span>
@@ -232,5 +243,26 @@ export function BookingCard({ booking, onBookingUpdated }) {
         ) : null}
       </div>
     </div>
+
+      <ConfirmModal
+        open={confirmOpen}
+        title="Complete Event?"
+        message={
+          booking.balance > 0
+            ? `Mark ${booking.booking_no} (${booking.customer_name}) as Completed?\n\nEvent total (${formatINR(booking.total_amount)}) will be added to Month Total and pending balance (${formatINR(booking.balance)}) will be settled.`
+            : `Mark ${booking.booking_no} (${booking.customer_name}) as Completed?\n\nEvent total (${formatINR(booking.total_amount)}) will be added to Month Total.`
+        }
+        confirmLabel="Yes, Complete"
+        confirmVariant="btn-green"
+        onCancel={() => {
+          setConfirmOpen(false);
+          setOffsetX(0);
+        }}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void markCompleted();
+        }}
+      />
+    </>
   );
 }

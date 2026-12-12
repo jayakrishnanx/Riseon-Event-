@@ -159,7 +159,6 @@ body {
   font-size: 16px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
 }
 
 button,
@@ -176,13 +175,24 @@ a {
 
 .app-shell {
   max-width: 440px;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   margin: 0 auto;
   background: var(--bg);
   display: flex;
   flex-direction: column;
   position: relative;
+  overflow: hidden;
   box-shadow: 0 0 40px rgba(20, 24, 36, 0.06);
+}
+
+.app-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
 }
 
 /* Clean airy top header matching reference */
@@ -277,7 +287,7 @@ a {
 
 .page-body {
   flex: 1;
-  padding: 6px 18px calc(98px + var(--safe-bottom));
+  padding: 6px 18px 24px;
 }
 
 /* Greeting Hero */
@@ -929,14 +939,10 @@ input[type="time"].input::-webkit-date-and-time-value {
   font-size: 15px;
 }
 
-/* Floating Bottom Nav matching reference */
+/* Anchored Bottom Nav inside flex app-shell */
 .bottom-nav {
-  position: fixed;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
+  flex-shrink: 0;
   width: 100%;
-  max-width: 440px;
   background: var(--nav-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -988,6 +994,7 @@ input[type="time"].input::-webkit-date-and-time-value {
   padding: calc(20px + var(--safe-top)) 18px calc(20px + var(--safe-bottom));
   max-width: 440px;
   margin: 0 auto;
+  overflow-x: hidden;
 }
 
 .brand-header {

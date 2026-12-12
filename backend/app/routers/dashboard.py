@@ -50,9 +50,11 @@ def build_dashboard_response(store: StorageBackend) -> DashboardResponse:
 
         if is_this_month:
             month_count += 1
-            month_total += total
             month_paid += paid
-            month_balance += balance
+            if b.status == BookingStatus.COMPLETED.value:
+                month_total += total
+            else:
+                month_balance += balance
 
         if b.status == BookingStatus.CONFIRMED.value and b.event_date >= today:
             upcoming.append(b)

@@ -1,7 +1,73 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 
+const NON_KEYBOARD_INPUT_TYPES = new Set([
+  "button",
+  "submit",
+  "reset",
+  "checkbox",
+  "radio",
+  "file",
+  "range",
+  "color",
+]);
+
+function isEditableElement(el) {
+  if (!el || !el.tagName) return false;
+  const tag = el.tagName.toUpperCase();
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") {
+    const type = (el.type || "text").toLowerCase();
+    return !NON_KEYBOARD_INPUT_TYPES.has(type);
+  }
+  return Boolean(el.isContentEditable);
+}
+
 export function BottomNav() {
+  const [hideForKeyboard, setHideForKeyboard] = useState(false);
+
+  useEffect(() => {
+    let blurTimer = null;
+    const isMobileViewport = () =>
+      window.matchMedia("(max-width: 768px)").matches ||
+      window.matchMedia("(pointer: coarse)").matches;
+
+    const updateKeyboardState = () => {
+      const vv = window.visualViewport;
+      const viewportShrunk =
+        Boolean(vv) && window.innerHeight - vv.height > 130;
+      const mobileInputActive =
+        isMobileViewport() && isEditableElement(document.activeElement);
+      setHideForKeyboard(viewportShrunk || mobileInputActive);
+    };
+
+    const handleFocusIn = () => {
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = null;
+      }
+      updateKeyboardState();
+    };
+
+    const handleFocusOut = () => {
+      if (blurTimer) clearTimeout(blurTimer);
+      blurTimer = setTimeout(updateKeyboardState, 110);
+    };
+
+    document.addEventListener("focusin", handleFocusIn);
+    document.addEventListener("focusout", handleFocusOut);
+    window.visualViewport?.addEventListener("resize", updateKeyboardState);
+
+    return () => {
+      if (blurTimer) clearTimeout(blurTimer);
+      document.removeEventListener("focusin", handleFocusIn);
+      document.removeEventListener("focusout", handleFocusOut);
+      window.visualViewport?.removeEventListener("resize", updateKeyboardState);
+    };
+  }, []);
+
+  if (hideForKeyboard) return null;
+
   return (
     <nav className="bottom-nav" aria-label="Main navigation">
       <NavLink

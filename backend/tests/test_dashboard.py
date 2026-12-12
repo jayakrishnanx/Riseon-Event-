@@ -10,7 +10,7 @@ def test_dashboard_totals_and_upcoming_bookings(
     next_month = (today.replace(day=1) + timedelta(days=35)).isoformat()
 
     # 1. Confirmed booking this month: 20,000 total, 5,000 advance -> 15,000 balance
-    client.post(
+    b1_res = client.post(
         "/api/bookings",
         json={
             "customer_name": "Arun",
@@ -27,6 +27,7 @@ def test_dashboard_totals_and_upcoming_bookings(
         },
         headers=auth_headers,
     )
+    b1_id = b1_res.json()["id"]
 
     # 2. Completed booking this month: 10,000 total, 10,000 paid -> 0 balance
     client.post(
@@ -89,7 +90,7 @@ def test_dashboard_totals_and_upcoming_bookings(
 
     assert d["month_bookings_count"] == 2
     assert d["month_cancelled_count"] == 1
-    assert d["month_total_amount"] == 30000
+    assert d["month_total_amount"] == 10000
     assert d["month_paid_amount"] == 15000
     assert d["month_balance"] == 15000
 
@@ -101,3 +102,19 @@ def test_dashboard_totals_and_upcoming_bookings(
     assert len(d["upcoming_bookings"]) == 2
     assert d["upcoming_bookings"][0]["customer_name"] == "Arun"
     assert d["upcoming_bookings"][1]["customer_name"] == "Future Client"
+
+    # Completing Arun's booking settles balance and adds its 20,000 total to Month Total, reducing Pending to 0
+    comp = client.put(
+        f"/api/bookings/{b1_id}",
+        json={"status": "Completed", "settle_balance": True},
+        headers=auth_headers,
+    )
+    assert comp.status_code == 200
+    assert comp.json()["status"] == "Completed"
+    assert comp.json()["paid_amount"] == 20000
+    assert comp.json()["balance"] == 0
+
+    d2 = client.get("/api/dashboard", headers=auth_headers).json()
+    assert d2["month_total_amount"] == 30000
+    assert d2["month_paid_amount"] == 30000
+    assert d2["month_balance"] == 0

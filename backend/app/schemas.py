@@ -146,6 +146,7 @@ class BookingUpdate(BaseModel):
     dj_artist_name: str | None = Field(default=None, max_length=150)
     workers_names: str | None = Field(default=None, max_length=1000)
     notes: str | None = Field(default=None, max_length=2000)
+    settle_balance: bool = False
 
     @field_validator("customer_name", "location", "services")
     @classmethod
