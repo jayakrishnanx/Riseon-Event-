@@ -770,6 +770,15 @@ input[type="time"].input::-webkit-date-and-time-value {
   border-top: 1px solid var(--border-light);
 }
 
+.booking-meta-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-light);
+}
+
 .money-label {
   font-size: 11px;
   font-weight: 700;

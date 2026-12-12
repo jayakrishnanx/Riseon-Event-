@@ -170,9 +170,6 @@ export function BookingCard({ booking, onBookingUpdated }) {
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <h3 className="customer-name">{booking.customer_name}</h3>
-            <p className="customer-phone">
-              {formatDate(booking.event_date)} • {booking.location}
-            </p>
           </div>
           <a
             href={`tel:${booking.phone}`}
@@ -184,6 +181,19 @@ export function BookingCard({ booking, onBookingUpdated }) {
           >
             📞
           </a>
+        </div>
+
+        <div className="booking-meta-bar">
+          <div>
+            <div className="money-label">Date</div>
+            <div className="money-val">{formatDate(booking.event_date)}</div>
+          </div>
+          <div style={{ textAlign: "right", minWidth: 0 }}>
+            <div className="money-label">Venue</div>
+            <div className="money-val" style={{ overflowWrap: "break-word" }}>
+              {booking.location}
+            </div>
+          </div>
         </div>
 
         <div className="money-bar">
