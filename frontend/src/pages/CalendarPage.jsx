@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { api, getCachedData, setCachedData } from "../api/client";
 import { BookingCard } from "../components/BookingCard";
 import {
@@ -25,7 +25,6 @@ function formatMonthTitle(monthStr) {
 }
 
 export function CalendarPage() {
-  const navigate = useNavigate();
   const todayISO = getTodayISO();
 
   const [month, setMonth] = useState(getCurrentMonthYYYYMM());
@@ -293,14 +292,13 @@ export function CalendarPage() {
             </div>
           </div>
 
-          <button
-            type="button"
+          <Link
+            to={`/bookings/new?date=${encodeURIComponent(selectedDate)}`}
             className="btn btn-primary btn-sm"
-            style={{ width: "auto" }}
-            onClick={() => navigate(`/bookings/new?date=${selectedDate}`)}
+            style={{ width: "auto", flexShrink: 0 }}
           >
             + Add Event
-          </button>
+          </Link>
         </div>
 
         {selectedBookings.length === 0 ? (

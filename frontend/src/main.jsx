@@ -47,6 +47,8 @@ registerSW({
       }
     };
 
+    void checkForUpdate();
+
     setInterval(() => {
       lastCheckAt = Date.now();
       void checkForUpdate();

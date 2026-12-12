@@ -646,6 +646,8 @@ input[type="time"].input::-webkit-date-and-time-value {
   font-weight: 800;
   cursor: pointer;
   text-align: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .btn:disabled {

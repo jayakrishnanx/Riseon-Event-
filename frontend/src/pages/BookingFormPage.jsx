@@ -74,6 +74,12 @@ export function BookingFormPage() {
   const [notes, setNotes] = useState(initialEditBooking?.notes || "");
 
   useEffect(() => {
+    if (!isEdit && presetDate && isValidISODate(presetDate)) {
+      setEventDate(presetDate);
+    }
+  }, [isEdit, presetDate]);
+
+  useEffect(() => {
     if (!id) return;
     (async () => {
       if (!initialEditBooking) setLoading(true);
