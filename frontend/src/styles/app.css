@@ -589,6 +589,70 @@ input[type="time"].input::-webkit-date-and-time-value {
   color: var(--btn-navy-text);
 }
 
+.btn-magic-agreement {
+  position: relative;
+  overflow: hidden;
+  color: #ffffff;
+  background-color: #1b2240;
+  background-image:
+    radial-gradient(1.5px 1.5px at 14% 26%, rgba(255, 240, 198, 0.72) 99%, transparent 100%),
+    radial-gradient(1px 1px at 28% 72%, rgba(255, 255, 255, 0.55) 99%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 78% 24%, rgba(255, 232, 179, 0.65) 99%, transparent 100%),
+    radial-gradient(1px 1px at 88% 68%, rgba(224, 231, 255, 0.6) 99%, transparent 100%),
+    radial-gradient(circle at 18% 20%, rgba(245, 208, 125, 0.22) 0%, transparent 52%),
+    radial-gradient(circle at 86% 84%, rgba(99, 102, 241, 0.34) 0%, transparent 55%),
+    linear-gradient(135deg, #1b2142 0%, #2b275c 52%, #17233f 100%);
+  border: 1px solid rgba(246, 214, 140, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 8px 20px rgba(27, 33, 66, 0.24);
+  text-shadow: 0 1px 2px rgba(10, 14, 28, 0.35);
+  transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.btn-magic-agreement::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgba(255, 244, 214, 0.15) 48%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 244, 214, 0.13) 52%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
+  animation: magicSheen 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.btn-magic-agreement:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 10px 24px rgba(43, 39, 92, 0.32);
+}
+
+.btn-magic-agreement:active {
+  transform: scale(0.985);
+}
+
+@keyframes magicSheen {
+  0%, 72% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-magic-agreement::after {
+    animation: none;
+  }
+}
+
 .btn-green {
   background: var(--green);
   color: #ffffff;

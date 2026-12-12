@@ -310,7 +310,7 @@ export function BookingDetailPage() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-navy"
+                  className="btn btn-magic-agreement"
                   onClick={() => navigate(`/bookings/${booking.id}/agreement`)}
                 >
                   Generate Agreement
