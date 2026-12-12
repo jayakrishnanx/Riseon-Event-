@@ -34,20 +34,9 @@ export function BottomNav() {
 
   useEffect(() => {
     let blurTimer = null;
-    let settleTimer = null;
     const isMobileViewport = () =>
       window.matchMedia("(max-width: 768px)").matches ||
       window.matchMedia("(pointer: coarse)").matches;
-
-    const resetViewportVars = () => {
-      const rootStyle = document.documentElement.style;
-      rootStyle.removeProperty("--vv-top");
-      rootStyle.removeProperty("--vv-bottom");
-      rootStyle.removeProperty("--vv-height");
-      if (window.scrollY !== 0 || window.scrollX !== 0) {
-        window.scrollTo(0, 0);
-      }
-    };
 
     const updateKeyboardState = () => {
       const vv = window.visualViewport;
@@ -55,25 +44,7 @@ export function BottomNav() {
         Boolean(vv) && window.innerHeight - vv.height > 130;
       const mobileInputActive =
         isMobileViewport() && isEditableElement(document.activeElement);
-
-      if (viewportShrunk && mobileInputActive && vv) {
-        const rootStyle = document.documentElement.style;
-        rootStyle.setProperty("--vv-top", `${Math.max(0, vv.offsetTop)}px`);
-        rootStyle.setProperty("--vv-bottom", "auto");
-        rootStyle.setProperty("--vv-height", `${vv.height}px`);
-      } else {
-        resetViewportVars();
-      }
       setHideForKeyboard(viewportShrunk || mobileInputActive);
-    };
-
-    const handleWindowScroll = () => {
-      const vv = window.visualViewport;
-      const viewportShrunk =
-        Boolean(vv) && window.innerHeight - vv.height > 130;
-      if (!viewportShrunk && (window.scrollY !== 0 || window.scrollX !== 0)) {
-        window.scrollTo(0, 0);
-      }
     };
 
     const handleFocusIn = () => {
@@ -81,35 +52,23 @@ export function BottomNav() {
         clearTimeout(blurTimer);
         blurTimer = null;
       }
-      if (settleTimer) {
-        clearTimeout(settleTimer);
-        settleTimer = null;
-      }
       updateKeyboardState();
     };
 
     const handleFocusOut = () => {
       if (blurTimer) clearTimeout(blurTimer);
-      if (settleTimer) clearTimeout(settleTimer);
       blurTimer = setTimeout(updateKeyboardState, 110);
-      settleTimer = setTimeout(updateKeyboardState, 350);
     };
 
     document.addEventListener("focusin", handleFocusIn);
     document.addEventListener("focusout", handleFocusOut);
-    window.addEventListener("scroll", handleWindowScroll, { passive: true });
     window.visualViewport?.addEventListener("resize", updateKeyboardState);
-    window.visualViewport?.addEventListener("scroll", updateKeyboardState);
 
     return () => {
       if (blurTimer) clearTimeout(blurTimer);
-      if (settleTimer) clearTimeout(settleTimer);
-      resetViewportVars();
       document.removeEventListener("focusin", handleFocusIn);
       document.removeEventListener("focusout", handleFocusOut);
-      window.removeEventListener("scroll", handleWindowScroll);
       window.visualViewport?.removeEventListener("resize", updateKeyboardState);
-      window.visualViewport?.removeEventListener("scroll", updateKeyboardState);
     };
   }, []);
 

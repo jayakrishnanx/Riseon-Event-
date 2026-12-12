@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { BottomNav } from "./components/BottomNav";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -17,12 +17,9 @@ import { SettingsPage } from "./pages/SettingsPage";
 function AppRoutes() {
   const { token } = useAuth();
   const location = useLocation();
-  const contentRef = useRef(null);
 
   useEffect(() => {
-    if (contentRef.current) {
-      contentRef.current.scrollTop = 0;
-    }
+    window.scrollTo(0, 0);
   }, [location.pathname]);
 
   if (!token) {
@@ -36,7 +33,7 @@ function AppRoutes() {
 
   return (
     <div className="app-shell">
-      <div ref={contentRef} className="app-content">
+      <div className="app-content">
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/login" element={<Navigate to="/dashboard" replace />} />
