@@ -167,19 +167,21 @@ export function CalendarPage() {
           })}
         </div>
 
-        <div className="section-head" style={{ marginTop: 4 }}>
-          <h2 className="section-title">{formatMonthTitle(month)}</h2>
-          <button
-            type="button"
-            className="view-all-btn"
-            onClick={() => setShowFullMonth((p) => !p)}
-          >
-            {showFullMonth ? "Hide month" : "Full month"}
-          </button>
-        </div>
+        <div className="calendar-desktop-split">
+          <div className="calendar-left-col">
+            <div className="section-head" style={{ marginTop: 4 }}>
+              <h2 className="section-title">{formatMonthTitle(month)}</h2>
+              <button
+                type="button"
+                className="view-all-btn"
+                onClick={() => setShowFullMonth((p) => !p)}
+              >
+                {showFullMonth ? "Hide month" : "Full month"}
+              </button>
+            </div>
 
-        {showFullMonth ? (
-          <div className="card" style={{ padding: 12 }}>
+            {showFullMonth ? (
+              <div className="card" style={{ padding: 12 }}>
             <div className="cal-header">
               <button
                 type="button"
@@ -280,10 +282,12 @@ export function CalendarPage() {
                 })}
               </div>
             )}
+              </div>
+            ) : null}
           </div>
-        ) : null}
 
-        <div className="section-head">
+          <div className="calendar-right-col">
+            <div className="section-head">
           <div>
             <h2 className="section-title">{formatDate(selectedDate)}</h2>
             <div style={{ fontSize: 13, color: "var(--text-sec)" }}>
@@ -301,19 +305,21 @@ export function CalendarPage() {
           </Link>
         </div>
 
-        {selectedBookings.length === 0 ? (
-          <div className="card center-state" style={{ padding: 24 }}>
-            No events booked on {formatDate(selectedDate)}.
+            {selectedBookings.length === 0 ? (
+              <div className="card center-state" style={{ padding: 24 }}>
+                No events booked on {formatDate(selectedDate)}.
+              </div>
+            ) : (
+              selectedBookings.map((b) => (
+                <BookingCard
+                  key={b.id}
+                  booking={b}
+                  onBookingUpdated={() => void loadMonth()}
+                />
+              ))
+            )}
           </div>
-        ) : (
-          selectedBookings.map((b) => (
-            <BookingCard
-              key={b.id}
-              booking={b}
-              onBookingUpdated={() => void loadMonth()}
-            />
-          ))
-        )}
+        </div>
       </main>
     </div>
   );

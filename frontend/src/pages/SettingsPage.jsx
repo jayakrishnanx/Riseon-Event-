@@ -280,7 +280,7 @@ export function SettingsPage() {
         <h1 className="top-header-title">Settings</h1>
       </header>
 
-      <main className="page-body">
+      <main className="page-body page-body-narrow">
         {error ? <div className="alert-error">{error}</div> : null}
         {message ? (
           <div

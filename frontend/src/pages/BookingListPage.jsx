@@ -72,43 +72,45 @@ export function BookingListPage() {
       </header>
 
       <main className="page-body">
-        <div className="card" style={{ padding: 12 }}>
-          <div className="mini-row">
-            <input
-              className="input"
-              type="search"
-              placeholder="Search customer, phone or venue..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {search ? (
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                style={{ width: "auto" }}
-                onClick={() => setSearch("")}
-              >
-                Clear
-              </button>
-            ) : null}
-          </div>
+        <div className="card filter-toolbar" style={{ padding: 12 }}>
+          <div className="filter-inputs-row">
+            <div className="mini-row filter-search-box">
+              <input
+                className="input"
+                type="search"
+                placeholder="Search customer, phone or venue..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search ? (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ width: "auto" }}
+                  onClick={() => setSearch("")}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
 
-          <div className="mini-row">
-            <DateInput
-              value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
-              aria-label="Filter by date"
-            />
-            {dateFilter ? (
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                style={{ width: "auto" }}
-                onClick={() => setDateFilter("")}
-              >
-                All Dates
-              </button>
-            ) : null}
+            <div className="mini-row filter-date-box">
+              <DateInput
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                aria-label="Filter by date"
+              />
+              {dateFilter ? (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ width: "auto" }}
+                  onClick={() => setDateFilter("")}
+                >
+                  All Dates
+                </button>
+              ) : null}
+            </div>
           </div>
 
           <div className="chips" style={{ marginBottom: 0 }}>
@@ -159,21 +161,23 @@ export function BookingListPage() {
             </button>
           </div>
         ) : (
-          bookings.map((b) => (
-            <BookingCard
-              key={b.id}
-              booking={b}
-              onBookingUpdated={(updated) => {
-                if (updated) {
-                  setAllBookings((prev) =>
-                    prev.map((item) =>
-                      item.id === updated.id ? { ...item, ...updated } : item
-                    )
-                  );
-                }
-              }}
-            />
-          ))
+          <div className="cards-grid">
+            {bookings.map((b) => (
+              <BookingCard
+                key={b.id}
+                booking={b}
+                onBookingUpdated={(updated) => {
+                  if (updated) {
+                    setAllBookings((prev) =>
+                      prev.map((item) =>
+                        item.id === updated.id ? { ...item, ...updated } : item
+                      )
+                    );
+                  }
+                }}
+              />
+            ))}
+          </div>
         )}
       </main>
     </div>

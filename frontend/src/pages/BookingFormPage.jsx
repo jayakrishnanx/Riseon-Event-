@@ -304,7 +304,7 @@ export function BookingFormPage() {
         </div>
       </header>
 
-      <main className="page-body">
+      <main className="page-body page-body-narrow">
         {loading ? (
           <div className="center-state">Loading booking...</div>
         ) : loadError ? (

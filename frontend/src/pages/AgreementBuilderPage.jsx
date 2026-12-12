@@ -221,7 +221,7 @@ export function AgreementBuilderPage() {
         </div>
       </header>
 
-      <main className="page-body">
+      <main className="page-body page-body-narrow">
         {loading ? (
           <div className="center-state">Loading agreement builder...</div>
         ) : booking ? (

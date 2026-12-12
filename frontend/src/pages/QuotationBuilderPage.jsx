@@ -200,7 +200,7 @@ export function QuotationBuilderPage() {
         </div>
       </header>
 
-      <main className="page-body">
+      <main className="page-body page-body-narrow">
         {loading ? (
           <div className="center-state">Loading quotation...</div>
         ) : (

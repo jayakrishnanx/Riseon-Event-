@@ -109,8 +109,8 @@ export function QuotationsPage() {
       </header>
 
       <main className="page-body">
-        <div className="card" style={{ padding: 12 }}>
-          <div className="mini-row" style={{ marginBottom: 10 }}>
+        <div className="card filter-toolbar quotations-toolbar" style={{ padding: 12 }}>
+          <div className="mini-row filter-search-box" style={{ marginBottom: 10 }}>
             <input
               className="input"
               type="search"
@@ -121,7 +121,7 @@ export function QuotationsPage() {
           </div>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary quotations-new-btn"
             onClick={() => navigate("/quotations/new")}
           >
             + Create New Quotation
@@ -143,79 +143,81 @@ export function QuotationsPage() {
             </div>
           </div>
         ) : (
-          items.map((q) => (
-            <div key={q.id} className="card">
-              <div className="booking-top">
-                <span className="booking-no">{q.quotation_no}</span>
-                <span style={{ fontSize: 13, color: "var(--text-sec)" }}>
-                  {formatDate(q.created_at.slice(0, 10))}
-                </span>
-              </div>
+          <div className="cards-grid">
+            {items.map((q) => (
+              <div key={q.id} className="card" style={{ marginBottom: 0 }}>
+                <div className="booking-top">
+                  <span className="booking-no">{q.quotation_no}</span>
+                  <span style={{ fontSize: 13, color: "var(--text-sec)" }}>
+                    {formatDate(q.created_at.slice(0, 10))}
+                  </span>
+                </div>
 
-              <h3 className="customer-name" style={{ marginBottom: 4 }}>
-                {q.to_name}
-              </h3>
-              <div
-                style={{
-                  fontSize: 18,
-                  fontWeight: 800,
-                  color: "var(--red)",
-                  marginBottom: 8,
-                }}
-              >
-                {formatINR(q.total_amount)}
-              </div>
-              <div
-                style={{
-                  fontSize: 13,
-                  color: "var(--text-sec)",
-                  marginBottom: 12,
-                }}
-              >
-                {q.sections.length} section
-                {q.sections.length === 1 ? "" : "s"} •{" "}
-                {q.sections.reduce((s, sec) => s + sec.items.length, 0)} items
-              </div>
+                <h3 className="customer-name" style={{ marginBottom: 4 }}>
+                  {q.to_name}
+                </h3>
+                <div
+                  style={{
+                    fontSize: 18,
+                    fontWeight: 800,
+                    color: "var(--red)",
+                    marginBottom: 8,
+                  }}
+                >
+                  {formatINR(q.total_amount)}
+                </div>
+                <div
+                  style={{
+                    fontSize: 13,
+                    color: "var(--text-sec)",
+                    marginBottom: 12,
+                  }}
+                >
+                  {q.sections.length} section
+                  {q.sections.length === 1 ? "" : "s"} •{" "}
+                  {q.sections.reduce((s, sec) => s + sec.items.length, 0)} items
+                </div>
 
-              <div className="btn-row" style={{ marginBottom: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  disabled={busyId === q.id}
-                  onClick={() => void handlePreview(q)}
-                >
-                  Preview PDF
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-green btn-sm"
-                  disabled={busyId === q.id}
-                  onClick={() => void handleShare(q)}
-                >
-                  Share (WhatsApp)
-                </button>
-              </div>
+                <div className="btn-row" style={{ marginBottom: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={busyId === q.id}
+                    onClick={() => void handlePreview(q)}
+                  >
+                    Preview PDF
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-green btn-sm"
+                    disabled={busyId === q.id}
+                    onClick={() => void handleShare(q)}
+                  >
+                    Share (WhatsApp)
+                  </button>
+                </div>
 
-              <div className="btn-row">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={busyId === q.id}
-                  onClick={() => navigate(`/quotations/${q.id}/edit`)}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-danger-outline btn-sm"
-                  disabled={busyId === q.id}
-                  onClick={() => setDeleteTarget(q)}
-                >
-                  Delete
-                </button>
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={busyId === q.id}
+                    onClick={() => navigate(`/quotations/${q.id}/edit`)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger-outline btn-sm"
+                    disabled={busyId === q.id}
+                    onClick={() => setDeleteTarget(q)}
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </main>
 
