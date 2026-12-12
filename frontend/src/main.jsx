@@ -9,6 +9,16 @@ import { registerSW } from "virtual:pwa-register";
 import App from "./App";
 import "./styles/app.css";
 
+try {
+  localStorage.removeItem("riseon_theme_v1");
+  document.documentElement.removeAttribute("data-theme");
+  document.documentElement.removeAttribute("data-accent");
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", "#1D2A3A");
+} catch {
+  // ignore
+}
+
 if ("serviceWorker" in navigator) {
   let hadController = Boolean(navigator.serviceWorker.controller);
   let refreshing = false;

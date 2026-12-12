@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { useAuth } from "../context/AuthContext";
-import { THEME_ACCENTS, THEME_MODES, useTheme } from "../context/ThemeContext";
 import { getTodayISO } from "../utils/format";
 import { triggerBlobDownload } from "../utils/pdfShare";
 
@@ -22,7 +21,6 @@ function formatTimestamp(isoStr) {
 
 export function SettingsPage() {
   const { username, signOut, updateSession } = useAuth();
-  const { mode, accent, setMode, setAccent } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const isMobilePhone =
@@ -572,54 +570,6 @@ export function SettingsPage() {
             </button>
           </div>
         ) : null}
-
-        <div className="card">
-          <h2 style={{ margin: "0 0 6px", fontSize: 18, fontWeight: 800 }}>
-            Change Theme
-          </h2>
-          <p style={{ margin: "0 0 14px", color: "var(--text-sec)" }}>
-            Customize appearance and accent color for this device.
-          </p>
-
-          <div className="field">
-            <label className="field-label">Appearance</label>
-            <div className="theme-mode-row">
-              {THEME_MODES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`theme-mode-btn ${mode === item.id ? "active" : ""}`}
-                  onClick={() => setMode(item.id)}
-                >
-                  <span>{item.id === "dark" ? "🌙" : "☀️"}</span>
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label className="field-label">Accent Color</label>
-            <div className="chips" style={{ marginBottom: 0 }}>
-              {THEME_ACCENTS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`chip theme-accent-chip ${
-                    accent === item.id ? "active" : ""
-                  }`}
-                  onClick={() => setAccent(item.id)}
-                >
-                  <span
-                    className="theme-dot"
-                    style={{ background: item.color }}
-                  />
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
 
         <div className="card">
           <h2 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
