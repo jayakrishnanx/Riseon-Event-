@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { formatINR } from "../utils/format";
 import { shareOrDownloadPdf, triggerBlobDownload } from "../utils/pdfShare";
@@ -15,23 +15,45 @@ function moveItem(arr, from, to) {
 export function QuotationBuilderPage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const isEdit = Boolean(id);
   const linkedBookingId = searchParams.get("bookingId");
+  const cameFromBooking = Boolean(location.state?.fromBooking || linkedBookingId);
+  const stateBooking = location.state?.booking;
 
   const [bookingId, setBookingId] = useState(
     linkedBookingId ? Number(linkedBookingId) : null
   );
-  const [toName, setToName] = useState("");
+  const [toName, setToName] = useState(() =>
+    !isEdit && stateBooking ? stateBooking.customer_name || "" : ""
+  );
   const [fromName, setFromName] = useState("Riseon Event Planners");
-  const [sections, setSections] = useState([]);
+  const [sections, setSections] = useState(() => {
+    if (!isEdit && stateBooking?.services) {
+      const parsed = stateBooking.services
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (parsed.length > 0) {
+        return [{ title: "EVENT SERVICES & EQUIPMENT", items: parsed }];
+      }
+    }
+    return [];
+  });
   const [totalLabel, setTotalLabel] = useState("TOTAL COMBO AMOUNT (MRP):");
-  const [totalAmount, setTotalAmount] = useState("");
+  const [totalAmount, setTotalAmount] = useState(() =>
+    !isEdit && stateBooking?.total_amount != null
+      ? String(stateBooking.total_amount)
+      : ""
+  );
   const [note, setNote] = useState(
     "We guarantee complete and uniform sound coverage throughout the entire event area."
   );
 
-  const [loading, setLoading] = useState(isEdit || Boolean(linkedBookingId));
+  const [loading, setLoading] = useState(
+    isEdit || (Boolean(linkedBookingId) && !stateBooking)
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
@@ -59,6 +81,10 @@ export function QuotationBuilderPage() {
           setLoading(false);
         }
       } else if (linkedBookingId) {
+        if (stateBooking) {
+          setLoading(false);
+          return;
+        }
         setLoading(true);
         try {
           const b = await api.getBooking(linkedBookingId);
@@ -84,7 +110,7 @@ export function QuotationBuilderPage() {
         }
       }
     })();
-  }, [id, isEdit, linkedBookingId]);
+  }, [id, isEdit, linkedBookingId, stateBooking]);
 
   useEffect(() => {
     return () => {
@@ -181,6 +207,18 @@ export function QuotationBuilderPage() {
     savedQuotation?.quotation_no || "Riseon_Quotation"
   }_${(toName || "Client").trim().replace(/\s+/g, "_")}.pdf`;
 
+  const handleBack = () => {
+    if (location.state?.fromBooking) {
+      navigate(-1);
+      return;
+    }
+    if (linkedBookingId) {
+      navigate(`/bookings/${linkedBookingId}`, { replace: true });
+      return;
+    }
+    navigate("/quotations");
+  };
+
   return (
     <div>
       <header className="top-header top-header-narrow">
@@ -188,9 +226,9 @@ export function QuotationBuilderPage() {
           <button
             type="button"
             className="back-btn"
-            onClick={() => navigate("/quotations")}
+            onClick={handleBack}
           >
-            ← Quotations
+            {cameFromBooking ? "← Back" : "← Quotations"}
           </button>
           <h1 className="top-header-title">
             {isEdit

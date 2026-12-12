@@ -323,7 +323,13 @@ export function BookingDetailPage() {
                 className="btn btn-outline"
                 style={{ marginBottom: 10 }}
                 onClick={() =>
-                  navigate(`/quotations/new?bookingId=${booking.id}`)
+                  navigate(`/quotations/new?bookingId=${booking.id}`, {
+                    state: {
+                      fromBooking: true,
+                      backTo: `/bookings/${booking.id}`,
+                      booking,
+                    },
+                  })
                 }
               >
                 📄 Create Quotation for This Event
