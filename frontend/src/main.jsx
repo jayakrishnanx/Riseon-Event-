@@ -5,7 +5,6 @@ import "@fontsource/plus-jakarta-sans/500.css";
 import "@fontsource/plus-jakarta-sans/600.css";
 import "@fontsource/plus-jakarta-sans/700.css";
 import "@fontsource/plus-jakarta-sans/800.css";
-import { registerSW } from "virtual:pwa-register";
 import App from "./App";
 import "./styles/app.css";
 
@@ -31,49 +30,36 @@ if ("serviceWorker" in navigator) {
     refreshing = true;
     window.location.reload();
   });
-}
 
-registerSW({
-  immediate: true,
-  onRegisteredSW(swUrl, registration) {
-    if (!registration) return;
-    let lastCheckAt = Date.now();
-    const checkForUpdate = async () => {
-      if (registration.installing) return;
-      if ("connection" in navigator && !navigator.onLine) return;
-      try {
-        const res = await fetch(swUrl, {
-          cache: "no-store",
-          headers: {
-            cache: "no-store",
-            "cache-control": "no-cache",
-          },
-        });
-        if (res.status === 200) {
-          await registration.update();
-        }
-      } catch {
-        // ignore transient network check failures
-      }
-    };
+  window.addEventListener("load", () => {
+    navigator.serviceWorker
+      .register("/sw.js", { updateViaCache: "none" })
+      .then((registration) => {
+        let lastCheckAt = Date.now();
+        const checkForUpdate = () => {
+          if ("connection" in navigator && !navigator.onLine) return;
+          void registration.update().catch(() => {});
+        };
 
-    void checkForUpdate();
-
-    setInterval(() => {
-      lastCheckAt = Date.now();
-      void checkForUpdate();
-    }, 60 * 1000);
-
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") {
-        if (Date.now() - lastCheckAt >= 20 * 1000) {
+        checkForUpdate();
+        setInterval(() => {
           lastCheckAt = Date.now();
-          void checkForUpdate();
-        }
-      }
-    });
-  },
-});
+          checkForUpdate();
+        }, 60 * 1000);
+
+        document.addEventListener("visibilitychange", () => {
+          if (
+            document.visibilityState === "visible" &&
+            Date.now() - lastCheckAt >= 15 * 1000
+          ) {
+            lastCheckAt = Date.now();
+            checkForUpdate();
+          }
+        });
+      })
+      .catch(() => {});
+  });
+}
 
 class AppErrorBoundary extends React.Component {
   constructor(props) {
