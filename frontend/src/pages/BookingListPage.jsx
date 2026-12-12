@@ -2,15 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, getCachedAge, getCachedData, setCachedData } from "../api/client";
 import { BookingCard } from "../components/BookingCard";
-import { DateInput } from "../components/DateInput";
-
-const STATUS_OPTIONS = ["Confirmed", "Completed", "Cancelled", ""];
 
 export function BookingListPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("Confirmed");
   const [allBookings, setAllBookings] = useState(
     () => getCachedData("bookings:||") || []
   );
@@ -45,25 +40,16 @@ export function BookingListPage() {
   }, [loadBookings]);
 
   const bookings = useMemo(() => {
-    let list = allBookings;
     const needle = search.trim().toLowerCase();
-    if (needle) {
-      list = list.filter(
-        (b) =>
-          (b.customer_name || "").toLowerCase().includes(needle) ||
-          (b.phone || "").toLowerCase().includes(needle) ||
-          (b.booking_no || "").toLowerCase().includes(needle) ||
-          (b.location || "").toLowerCase().includes(needle)
-      );
-    }
-    if (dateFilter) {
-      list = list.filter((b) => b.event_date === dateFilter);
-    }
-    if (statusFilter) {
-      list = list.filter((b) => b.status === statusFilter);
-    }
-    return list;
-  }, [allBookings, dateFilter, search, statusFilter]);
+    if (!needle) return allBookings;
+    return allBookings.filter(
+      (b) =>
+        (b.customer_name || "").toLowerCase().includes(needle) ||
+        (b.phone || "").toLowerCase().includes(needle) ||
+        (b.booking_no || "").toLowerCase().includes(needle) ||
+        (b.location || "").toLowerCase().includes(needle)
+    );
+  }, [allBookings, search]);
 
   return (
     <div>
@@ -73,57 +59,24 @@ export function BookingListPage() {
 
       <main className="page-body">
         <div className="card filter-toolbar" style={{ padding: 12 }}>
-          <div className="filter-inputs-row">
-            <div className="mini-row filter-search-box">
-              <input
-                className="input"
-                type="search"
-                placeholder="Search customer, phone or venue..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              {search ? (
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  style={{ width: "auto" }}
-                  onClick={() => setSearch("")}
-                >
-                  Clear
-                </button>
-              ) : null}
-            </div>
-
-            <div className="mini-row filter-date-box">
-              <DateInput
-                value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value)}
-                aria-label="Filter by date"
-              />
-              {dateFilter ? (
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  style={{ width: "auto" }}
-                  onClick={() => setDateFilter("")}
-                >
-                  All Dates
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="chips" style={{ marginBottom: 0 }}>
-            {STATUS_OPTIONS.map((st) => (
+          <div className="mini-row filter-search-box" style={{ marginBottom: 0 }}>
+            <input
+              className="input"
+              type="search"
+              placeholder="Search customer, phone or venue..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search ? (
               <button
-                key={st || "All"}
                 type="button"
-                className={`chip ${statusFilter === st ? "active" : ""}`}
-                onClick={() => setStatusFilter(st)}
+                className="btn btn-outline btn-sm"
+                style={{ width: "auto" }}
+                onClick={() => setSearch("")}
               >
-                {st || "All"}
+                Clear
               </button>
-            ))}
+            ) : null}
           </div>
         </div>
 
