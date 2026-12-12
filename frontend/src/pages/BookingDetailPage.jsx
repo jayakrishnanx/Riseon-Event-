@@ -227,6 +227,17 @@ export function BookingDetailPage() {
               >
                 📞 {booking.phone} (Tap to Call)
               </a>
+              {booking.status !== "Cancelled" ? (
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn-green btn-sm"
+                    onClick={handleSendWhatsApp}
+                  >
+                    💬 Send Confirmation on WhatsApp
+                  </button>
+                </div>
+              ) : null}
             </div>
 
               <div className="card">
@@ -321,7 +332,7 @@ export function BookingDetailPage() {
               <button
                 type="button"
                 className="btn btn-outline"
-                style={{ marginBottom: 10 }}
+                style={{ marginBottom: 12 }}
                 onClick={() =>
                   navigate(`/quotations/new?bookingId=${booking.id}`, {
                     state: {
@@ -334,17 +345,6 @@ export function BookingDetailPage() {
               >
                 📄 Create Quotation for This Event
               </button>
-
-              {booking.status !== "Cancelled" ? (
-                <button
-                  type="button"
-                  className="btn btn-green"
-                  style={{ marginBottom: 12 }}
-                  onClick={handleSendWhatsApp}
-                >
-                  💬 Send Confirmation on WhatsApp
-                </button>
-              ) : null}
 
             <div className="card">
               <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
