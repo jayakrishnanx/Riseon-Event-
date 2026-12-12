@@ -80,7 +80,9 @@ export function BookingFormPage() {
   const [customerName, setCustomerName] = useState(
     initialEditBooking?.customer_name || sourceQuotation?.to_name || ""
   );
-  const [phone, setPhone] = useState(initialEditBooking?.phone || "");
+  const [phone, setPhone] = useState(
+    initialEditBooking?.phone || sourceQuotation?.phone || ""
+  );
   const [eventDate, setEventDate] = useState(
     initialEditBooking?.event_date || presetDate || getTodayISO()
   );
@@ -90,7 +92,9 @@ export function BookingFormPage() {
   const [endTime, setEndTime] = useState(
     initialEditBooking ? formatTimeInput(initialEditBooking.end_time) : "22:00"
   );
-  const [location, setLocation] = useState(initialEditBooking?.location || "");
+  const [location, setLocation] = useState(
+    initialEditBooking?.location || sourceQuotation?.venue || ""
+  );
   const [services, setServices] = useState(
     initialEditBooking?.services || extractQuotationServices(sourceQuotation)
   );
@@ -133,6 +137,8 @@ export function BookingFormPage() {
         const q = await api.getQuotation(quotationIdParam);
         setSourceQuotation(q);
         setCustomerName(q.to_name || "");
+        setPhone(q.phone || "");
+        setLocation(q.venue || "");
         setServices(extractQuotationServices(q));
         if (q.total_amount != null) {
           setTotalAmount(String(q.total_amount));
@@ -265,6 +271,8 @@ export function BookingFormPage() {
             .updateQuotation(sourceQuotation.id, {
               booking_id: created.id,
               to_name: sourceQuotation.to_name,
+              phone: sourceQuotation.phone || null,
+              venue: sourceQuotation.venue || null,
               from_name: sourceQuotation.from_name,
               sections: sourceQuotation.sections,
               total_label: sourceQuotation.total_label,

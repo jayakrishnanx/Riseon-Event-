@@ -108,6 +108,8 @@ class QuotationRecord:
     quotation_no: str
     booking_id: int | None
     to_name: str
+    phone: str | None
+    venue: str | None
     from_name: str
     sections: list
     total_label: str
@@ -233,6 +235,8 @@ class StorageBackend(Protocol):
         *,
         booking_id: int | None,
         to_name: str,
+        phone: str | None = None,
+        venue: str | None = None,
         from_name: str,
         sections: list,
         total_label: str,
@@ -307,6 +311,8 @@ def _snapshot_from_records(
                 "quotation_no": q.quotation_no,
                 "booking_id": q.booking_id,
                 "to_name": q.to_name,
+                "phone": getattr(q, "phone", None),
+                "venue": getattr(q, "venue", None),
                 "from_name": q.from_name,
                 "sections": q.sections,
                 "total_label": q.total_label,
@@ -606,7 +612,10 @@ class SqlStore:
         if q and q.strip():
             pattern = f"%{q.strip()}%"
             query = query.filter(
-                (Quotation.to_name.ilike(pattern)) | (Quotation.quotation_no.ilike(pattern))
+                (Quotation.to_name.ilike(pattern))
+                | (Quotation.quotation_no.ilike(pattern))
+                | (Quotation.phone.ilike(pattern))
+                | (Quotation.venue.ilike(pattern))
             )
         return query.order_by(Quotation.id.desc()).all()
 
@@ -618,6 +627,8 @@ class SqlStore:
         *,
         booking_id: int | None,
         to_name: str,
+        phone: str | None = None,
+        venue: str | None = None,
         from_name: str,
         sections: list,
         total_label: str,
@@ -630,6 +641,8 @@ class SqlStore:
             quotation_no=f"TMP-{uuid.uuid4().hex[:12]}",
             booking_id=booking_id,
             to_name=to_name,
+            phone=phone,
+            venue=venue,
             from_name=from_name,
             sections=sections,
             total_label=total_label,
@@ -793,6 +806,8 @@ class FirestoreStore:
             quotation_no=doc["quotation_no"],
             booking_id=int(booking_id) if booking_id is not None else None,
             to_name=doc["to_name"],
+            phone=doc.get("phone"),
+            venue=doc.get("venue"),
             from_name=doc.get("from_name", "Riseon Event Planners"),
             sections=doc.get("sections") or [],
             total_label=doc.get("total_label", "TOTAL COMBO AMOUNT (MRP):"),
@@ -1345,7 +1360,10 @@ class FirestoreStore:
             items = [
                 item
                 for item in items
-                if needle in item.to_name.lower() or needle in item.quotation_no.lower()
+                if needle in item.to_name.lower()
+                or needle in item.quotation_no.lower()
+                or needle in (item.phone or "").lower()
+                or needle in (item.venue or "").lower()
             ]
         items.sort(key=lambda item: item.id, reverse=True)
         return items
@@ -1359,6 +1377,8 @@ class FirestoreStore:
         *,
         booking_id: int | None,
         to_name: str,
+        phone: str | None = None,
+        venue: str | None = None,
         from_name: str,
         sections: list,
         total_label: str,
@@ -1375,6 +1395,8 @@ class FirestoreStore:
             "quotation_no": quotation_no,
             "booking_id": booking_id,
             "to_name": to_name,
+            "phone": phone,
+            "venue": venue,
             "from_name": from_name,
             "sections": sections,
             "total_label": total_label,

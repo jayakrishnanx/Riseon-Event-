@@ -114,7 +114,7 @@ export function QuotationsPage() {
             <input
               className="input"
               type="search"
-              placeholder="Search client / school or QT number..."
+              placeholder="Search client, phone, venue or QT..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -166,6 +166,17 @@ export function QuotationsPage() {
                 <h3 className="customer-name" style={{ marginBottom: 4 }}>
                   {q.to_name}
                 </h3>
+                {q.phone || q.venue ? (
+                  <div
+                    style={{
+                      fontSize: 13,
+                      color: "var(--text-sec)",
+                      marginBottom: 6,
+                    }}
+                  >
+                    {[q.phone, q.venue].filter(Boolean).join(" • ")}
+                  </div>
+                ) : null}
                 <div
                   style={{
                     fontSize: 18,

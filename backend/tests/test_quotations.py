@@ -6,6 +6,8 @@ def _sample_quotation(booking_id=None):
     return {
         "booking_id": booking_id,
         "to_name": "Sree Narayana Public School",
+        "phone": "9876543210",
+        "venue": "Ernakulam Ground",
         "from_name": "Riseon Event Planners",
         "sections": [
             {
@@ -63,6 +65,8 @@ def test_quotation_preview_crud_search_and_pdf(
         text = doc[0].get_text()
         assert "EVENT QUOTATION" in text
         assert "Sree Narayana Public School" in text
+        assert "Ernakulam Ground" in text
+        assert "9876543210" in text
         assert "1,46,000" in text
         assert "SOUND SYSTEM" in text
         assert "Authorized Signatory" in text

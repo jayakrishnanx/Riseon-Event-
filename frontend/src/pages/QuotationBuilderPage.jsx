@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
-import { formatINR } from "../utils/format";
+import { formatINR, isValidPhone } from "../utils/format";
 import { shareOrDownloadPdf, triggerBlobDownload } from "../utils/pdfShare";
 
 function moveItem(arr, from, to) {
@@ -28,7 +28,12 @@ export function QuotationBuilderPage() {
   const [toName, setToName] = useState(() =>
     !isEdit && stateBooking ? stateBooking.customer_name || "" : ""
   );
-  const [fromName, setFromName] = useState("Riseon Event Planners");
+  const [phone, setPhone] = useState(() =>
+    !isEdit && stateBooking ? stateBooking.phone || "" : ""
+  );
+  const [venue, setVenue] = useState(() =>
+    !isEdit && stateBooking ? stateBooking.location || "" : ""
+  );
   const [sections, setSections] = useState(() => {
     if (!isEdit && stateBooking?.services) {
       const parsed = stateBooking.services
@@ -69,7 +74,8 @@ export function QuotationBuilderPage() {
           const q = await api.getQuotation(id);
           setBookingId(q.booking_id);
           setToName(q.to_name);
-          setFromName(q.from_name);
+          setPhone(q.phone || "");
+          setVenue(q.venue || "");
           setSections(q.sections);
           setTotalLabel(q.total_label);
           setTotalAmount(String(q.total_amount));
@@ -90,6 +96,8 @@ export function QuotationBuilderPage() {
           const b = await api.getBooking(linkedBookingId);
           setBookingId(b.id);
           setToName(b.customer_name);
+          setPhone(b.phone || "");
+          setVenue(b.location || "");
           setTotalAmount(String(b.total_amount));
           const parsedServices = b.services
             .split(",")
@@ -121,11 +129,11 @@ export function QuotationBuilderPage() {
   const buildPayload = () => {
     setError("");
     if (!toName.trim()) {
-      setError("Please enter the TO client / school / event name.");
+      setError("Please enter the TO client / school / company name.");
       return null;
     }
-    if (!fromName.trim()) {
-      setError("Please enter the FROM name.");
+    if (phone.trim() && !isValidPhone(phone.trim())) {
+      setError("Please enter a valid phone number.");
       return null;
     }
 
@@ -150,7 +158,9 @@ export function QuotationBuilderPage() {
     return {
       booking_id: bookingId,
       to_name: toName.trim(),
-      from_name: fromName.trim(),
+      phone: phone.trim() || null,
+      venue: venue.trim() || null,
+      from_name: savedQuotation?.from_name || "Riseon Event Planners",
       sections: cleanedSections,
       total_label: totalLabel.trim() || "TOTAL COMBO AMOUNT (MRP):",
       total_amount: amt,
@@ -270,12 +280,22 @@ export function QuotationBuilderPage() {
                 />
               </div>
 
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label className="field-label">FROM</label>
+              <div className="field">
+                <label className="field-label">Phone Number</label>
                 <input
                   className="input"
-                  value={fromName}
-                  onChange={(e) => setFromName(e.target.value)}
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">Venue</label>
+                <input
+                  className="input"
+                  value={venue}
+                  onChange={(e) => setVenue(e.target.value)}
                 />
               </div>
             </div>

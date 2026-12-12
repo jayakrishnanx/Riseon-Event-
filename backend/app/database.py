@@ -74,17 +74,28 @@ def ensure_sqlite_columns(db_engine) -> None:
     if db_engine.dialect.name != "sqlite":
         return
     inspector = inspect(db_engine)
-    if "backup_configs" not in inspector.get_table_names():
-        return
-    existing = {col["name"] for col in inspector.get_columns("backup_configs")}
-    needed = {
-        "google_client_id": "TEXT",
-        "google_client_secret": "TEXT",
-        "drive_folder_name": "VARCHAR(200)",
-    }
+    tables = inspector.get_table_names()
     with db_engine.begin() as conn:
-        for col_name, col_type in needed.items():
-            if col_name not in existing:
-                conn.execute(
-                    text(f"ALTER TABLE backup_configs ADD COLUMN {col_name} {col_type}")
-                )
+        if "backup_configs" in tables:
+            existing = {col["name"] for col in inspector.get_columns("backup_configs")}
+            needed = {
+                "google_client_id": "TEXT",
+                "google_client_secret": "TEXT",
+                "drive_folder_name": "VARCHAR(200)",
+            }
+            for col_name, col_type in needed.items():
+                if col_name not in existing:
+                    conn.execute(
+                        text(f"ALTER TABLE backup_configs ADD COLUMN {col_name} {col_type}")
+                    )
+        if "quotations" in tables:
+            existing_q = {col["name"] for col in inspector.get_columns("quotations")}
+            needed_q = {
+                "phone": "VARCHAR(30)",
+                "venue": "VARCHAR(255)",
+            }
+            for col_name, col_type in needed_q.items():
+                if col_name not in existing_q:
+                    conn.execute(
+                        text(f"ALTER TABLE quotations ADD COLUMN {col_name} {col_type}")
+                    )

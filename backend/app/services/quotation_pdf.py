@@ -24,6 +24,8 @@ def _strip_leading_number(text: str) -> str:
 def _build_quotation_html(
     *,
     to_name: str,
+    phone: str | None = None,
+    venue: str | None = None,
     from_name: str,
     sections: list[dict],
     total_label: str,
@@ -57,6 +59,12 @@ def _build_quotation_html(
     else:
         note_html = ""
 
+    to_sub_parts: list[str] = []
+    if venue and venue.strip():
+        to_sub_parts.append(f'<div class="tf-sub">{escape(venue.strip())}</div>')
+    if phone and phone.strip():
+        to_sub_parts.append(f'<div class="tf-sub">Ph: {escape(phone.strip())}</div>')
+
     return f"""
     <html>
     <body>
@@ -67,6 +75,7 @@ def _build_quotation_html(
           <td class="tf-left">
             <div class="tf-label">TO:</div>
             <div class="tf-val">{escape(to_name.strip())}</div>
+            {''.join(to_sub_parts)}
           </td>
           <td class="tf-right">
             <div class="tf-label">FROM:</div>
@@ -159,6 +168,11 @@ def _build_quotation_css() -> str:
       font-size: 8.9pt;
       color: #111111;
     }
+    .tf-sub {
+      font-size: 8.4pt;
+      color: #374151;
+      margin-top: 1pt;
+    }
     .divider {
       border-top: 0.75pt solid #D1D5DB;
       margin: 5pt 0 9pt 0;
@@ -241,7 +255,9 @@ def render_quotation_pdf_bytes(
     letterhead_path: Path,
     fonts_dir: Path,
     to_name: str,
-    from_name: str,
+    phone: str | None = None,
+    venue: str | None = None,
+    from_name: str = "Riseon Event Planners",
     sections: list[dict],
     total_label: str,
     total_amount: float,
@@ -250,6 +266,8 @@ def render_quotation_pdf_bytes(
     """Render an Event Quotation PDF over the original Riseon letterhead using PyMuPDF Story."""
     html = _build_quotation_html(
         to_name=to_name,
+        phone=phone,
+        venue=venue,
         from_name=from_name,
         sections=sections,
         total_label=total_label,

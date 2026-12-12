@@ -144,6 +144,8 @@ class Quotation(Base):
         Integer, ForeignKey("bookings.id", ondelete="SET NULL"), nullable=True, index=True
     )
     to_name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    venue: Mapped[str | None] = mapped_column(String(255), nullable=True)
     from_name: Mapped[str] = mapped_column(String(200), default="Riseon Event Planners", nullable=False)
     sections: Mapped[list] = mapped_column(JSON, nullable=False)
     total_label: Mapped[str] = mapped_column(

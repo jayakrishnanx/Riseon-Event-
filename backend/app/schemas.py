@@ -359,6 +359,8 @@ class QuotationSection(BaseModel):
 class QuotationFormRequest(BaseModel):
     booking_id: int | None = None
     to_name: str = Field(..., min_length=1, max_length=200)
+    phone: str | None = Field(default=None, max_length=30)
+    venue: str | None = Field(default=None, max_length=255)
     from_name: str = Field(default="Riseon Event Planners", min_length=1, max_length=200)
     sections: list[QuotationSection] = Field(..., min_length=1)
     total_label: str = Field(default="TOTAL COMBO AMOUNT (MRP):", min_length=1, max_length=150)
@@ -373,7 +375,17 @@ class QuotationFormRequest(BaseModel):
             raise ValueError("This field cannot be empty")
         return stripped
 
-    @field_validator("note")
+    @field_validator("phone")
+    @classmethod
+    def clean_optional_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            return None
+        return validate_phone_number(stripped)
+
+    @field_validator("venue", "note")
     @classmethod
     def clean_note(cls, value: str | None) -> str | None:
         if value is None:
@@ -389,6 +401,8 @@ class QuotationResponse(BaseModel):
     quotation_no: str
     booking_id: int | None
     to_name: str
+    phone: str | None = None
+    venue: str | None = None
     from_name: str
     sections: list[QuotationSection]
     total_label: str
