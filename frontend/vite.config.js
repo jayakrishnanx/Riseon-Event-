@@ -17,8 +17,8 @@ export default defineConfig({
         short_name: "Riseon Diary",
         description:
           "Booking, payment, calendar & agreement PDF manager for Riseon Event Planners",
-        theme_color: "#1D2A3A",
-        background_color: "#F4F6F8",
+        theme_color: "#F7F8FC",
+        background_color: "#F7F8FC",
         display: "standalone",
         orientation: "portrait",
         start_url: "/",

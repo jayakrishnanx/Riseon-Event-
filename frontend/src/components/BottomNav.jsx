@@ -34,6 +34,7 @@ export function BottomNav() {
 
   useEffect(() => {
     let blurTimer = null;
+    let settleTimer = null;
     const isMobileViewport = () =>
       window.matchMedia("(max-width: 768px)").matches ||
       window.matchMedia("(pointer: coarse)").matches;
@@ -43,6 +44,9 @@ export function BottomNav() {
       rootStyle.removeProperty("--vv-top");
       rootStyle.removeProperty("--vv-bottom");
       rootStyle.removeProperty("--vv-height");
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
     };
 
     const updateKeyboardState = () => {
@@ -63,29 +67,47 @@ export function BottomNav() {
       setHideForKeyboard(viewportShrunk || mobileInputActive);
     };
 
+    const handleWindowScroll = () => {
+      const vv = window.visualViewport;
+      const viewportShrunk =
+        Boolean(vv) && window.innerHeight - vv.height > 130;
+      if (!viewportShrunk && (window.scrollY !== 0 || window.scrollX !== 0)) {
+        window.scrollTo(0, 0);
+      }
+    };
+
     const handleFocusIn = () => {
       if (blurTimer) {
         clearTimeout(blurTimer);
         blurTimer = null;
+      }
+      if (settleTimer) {
+        clearTimeout(settleTimer);
+        settleTimer = null;
       }
       updateKeyboardState();
     };
 
     const handleFocusOut = () => {
       if (blurTimer) clearTimeout(blurTimer);
+      if (settleTimer) clearTimeout(settleTimer);
       blurTimer = setTimeout(updateKeyboardState, 110);
+      settleTimer = setTimeout(updateKeyboardState, 350);
     };
 
     document.addEventListener("focusin", handleFocusIn);
     document.addEventListener("focusout", handleFocusOut);
+    window.addEventListener("scroll", handleWindowScroll, { passive: true });
     window.visualViewport?.addEventListener("resize", updateKeyboardState);
     window.visualViewport?.addEventListener("scroll", updateKeyboardState);
 
     return () => {
       if (blurTimer) clearTimeout(blurTimer);
+      if (settleTimer) clearTimeout(settleTimer);
       resetViewportVars();
       document.removeEventListener("focusin", handleFocusIn);
       document.removeEventListener("focusout", handleFocusOut);
+      window.removeEventListener("scroll", handleWindowScroll);
       window.visualViewport?.removeEventListener("resize", updateKeyboardState);
       window.visualViewport?.removeEventListener("scroll", updateKeyboardState);
     };

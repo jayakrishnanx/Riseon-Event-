@@ -50,9 +50,13 @@
 
 html,
 body {
+  position: fixed;
+  inset: 0;
   margin: 0;
   padding: 0;
+  width: 100%;
   height: 100%;
+  overflow: hidden;
   background-color: var(--outer-bg);
   color: var(--text);
   font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
@@ -61,6 +65,12 @@ body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 button,
@@ -90,6 +100,23 @@ a {
   flex-direction: column;
   overflow: hidden;
   box-shadow: 0 0 40px rgba(20, 24, 36, 0.06);
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  html,
+  body,
+  #root {
+    background-color: var(--bg);
+  }
+
+  .app-shell {
+    max-width: 100%;
+    box-shadow: none;
+  }
+
+  .login-wrap {
+    max-width: 100%;
+  }
 }
 
 .app-content {
@@ -856,9 +883,7 @@ input[type="time"].input::-webkit-date-and-time-value {
 .bottom-nav {
   flex-shrink: 0;
   width: 100%;
-  background: var(--nav-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #ffffff;
   border-top: 1px solid var(--border-light);
   border-top-left-radius: 24px;
   border-top-right-radius: 24px;
@@ -899,13 +924,17 @@ input[type="time"].input::-webkit-date-and-time-value {
 
 /* Login Page */
 .login-wrap {
-  min-height: 100dvh;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: linear-gradient(180deg, var(--login-top-bg) 0%, var(--bg) 55%);
   display: flex;
   flex-direction: column;
   justify-content: center;
   padding: calc(20px + var(--safe-top)) 18px calc(20px + var(--safe-bottom));
   max-width: 440px;
+  width: 100%;
   margin: 0 auto;
   overflow-x: hidden;
 }

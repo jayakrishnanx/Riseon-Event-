@@ -14,7 +14,7 @@ try {
   document.documentElement.removeAttribute("data-theme");
   document.documentElement.removeAttribute("data-accent");
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute("content", "#1D2A3A");
+  if (metaTheme) metaTheme.setAttribute("content", "#F7F8FC");
 } catch {
   // ignore
 }
