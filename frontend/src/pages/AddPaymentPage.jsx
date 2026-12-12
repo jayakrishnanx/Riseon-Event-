@@ -46,7 +46,6 @@ export function AddPaymentPage() {
   );
   const [method, setMethod] = useState("Cash");
   const [paidOn, setPaidOn] = useState(getTodayISO());
-  const [note, setNote] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -91,7 +90,7 @@ export function AddPaymentPage() {
         amount: Number(amount),
         method,
         paid_on: paidOn,
-        note: note.trim() || null,
+        note: null,
       });
       if (booking) {
         const nextPaid = Math.round((Number(booking.paid_amount || 0) + Number(added.amount)) * 100) / 100;
@@ -190,15 +189,6 @@ export function AddPaymentPage() {
                 {errors.paid_on ? (
                   <div className="error-msg">{errors.paid_on}</div>
                 ) : null}
-              </div>
-
-              <div className="field">
-                <label className="field-label">Note</label>
-                <input
-                  className="input"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
               </div>
 
               <button
