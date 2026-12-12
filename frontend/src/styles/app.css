@@ -789,7 +789,8 @@ input[type="time"].input::-webkit-date-and-time-value {
 }
 
 .balance-unpaid {
-  background: var(--red-soft);
+  background: transparent;
+  padding: 0;
   color: var(--red);
 }
 
