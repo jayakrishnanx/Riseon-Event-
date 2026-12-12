@@ -448,6 +448,13 @@ a {
   border-radius: 22px;
 }
 
+.swipe-bg-edit {
+  background: linear-gradient(135deg, var(--indigo), var(--indigo-dark));
+  justify-content: flex-start;
+  padding-right: 0;
+  padding-left: 22px;
+}
+
 .swipe-fg {
   position: relative;
   z-index: 2;

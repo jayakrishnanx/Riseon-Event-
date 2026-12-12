@@ -10,8 +10,8 @@ function getInitials(name) {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-const COMPLETE_THRESHOLD = -78;
-const MAX_SWIPE = -126;
+const SWIPE_THRESHOLD = 78;
+const MAX_SWIPE = 126;
 
 export function BookingCard({ booking, onBookingUpdated }) {
   const navigate = useNavigate();
@@ -62,7 +62,7 @@ export function BookingCard({ booking, onBookingUpdated }) {
   };
 
   const beginDrag = (clientX, clientY) => {
-    if (!canSwipeComplete || completing) return;
+    if (completing) return;
     startRef.current = { x: clientX, y: clientY, active: true, locked: null };
     didSwipeRef.current = false;
     setDragging(true);
@@ -87,8 +87,9 @@ export function BookingCard({ booking, onBookingUpdated }) {
     }
 
     if (st.locked === "x") {
-      if (dx < -8) didSwipeRef.current = true;
-      const clamped = Math.max(MAX_SWIPE, Math.min(0, dx));
+      if (Math.abs(dx) > 8) didSwipeRef.current = true;
+      const minX = canSwipeComplete ? -MAX_SWIPE : 0;
+      const clamped = Math.max(minX, Math.min(MAX_SWIPE, dx));
       setOffsetX(clamped);
     }
   };
@@ -98,9 +99,12 @@ export function BookingCard({ booking, onBookingUpdated }) {
     startRef.current.active = false;
     setDragging(false);
 
-    if (offsetX <= COMPLETE_THRESHOLD) {
+    if (canSwipeComplete && offsetX <= -SWIPE_THRESHOLD) {
       setOffsetX(0);
       setConfirmOpen(true);
+    } else if (offsetX >= SWIPE_THRESHOLD) {
+      setOffsetX(0);
+      navigate(`/bookings/${booking.id}/edit`, { state: { booking } });
     } else {
       setOffsetX(0);
     }
@@ -117,9 +121,13 @@ export function BookingCard({ booking, onBookingUpdated }) {
   return (
     <>
       <div className="swipe-wrap">
-      {canSwipeComplete ? (
+      {offsetX < 0 && canSwipeComplete ? (
         <div className="swipe-bg" aria-hidden="true">
           <span>{completing ? "Marking..." : "✓ Complete"}</span>
+        </div>
+      ) : offsetX > 0 ? (
+        <div className="swipe-bg swipe-bg-edit" aria-hidden="true">
+          <span>✏️ Edit</span>
         </div>
       ) : null}
 
@@ -228,19 +236,20 @@ export function BookingCard({ booking, onBookingUpdated }) {
           </div>
         </div>
 
-        {canSwipeComplete ? (
-          <div
-            style={{
-              marginTop: 8,
-              fontSize: 11,
-              fontWeight: 600,
-              color: "var(--text-muted)",
-              textAlign: "right",
-            }}
-          >
-            ← Swipe left to mark Completed
-          </div>
-        ) : null}
+        <div
+          style={{
+            marginTop: 8,
+            fontSize: 11,
+            fontWeight: 600,
+            color: "var(--text-muted)",
+            display: "flex",
+            justifyContent: "space-between",
+            gap: 8,
+          }}
+        >
+          <span>Swipe right to Edit →</span>
+          {canSwipeComplete ? <span>← Swipe left to Complete</span> : null}
+        </div>
       </div>
     </div>
 
