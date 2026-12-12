@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   api,
@@ -20,6 +20,25 @@ import {
 
 const STATUSES = ["Confirmed", "Completed", "Cancelled"];
 const PAYMENT_METHODS = ["Cash", "UPI", "Bank"];
+
+function extractAdvanceInfo(b) {
+  if (!b) return { amount: "0", method: "Cash" };
+  if (Array.isArray(b.payments)) {
+    const ordered = [...b.payments].sort((a, c) => a.id - c.id);
+    const advPay =
+      ordered.find(
+        (p) => (p.note || "").trim().toLowerCase() === "advance payment"
+      ) || (ordered.length === 1 ? ordered[0] : null);
+    return {
+      amount: advPay ? String(advPay.amount) : "0",
+      method: advPay?.method || "Cash",
+    };
+  }
+  return {
+    amount: b.paid_amount != null ? String(b.paid_amount) : "0",
+    method: "Cash",
+  };
+}
 
 export function BookingFormPage() {
   const { id } = useParams();
@@ -59,8 +78,12 @@ export function BookingFormPage() {
   const [totalAmount, setTotalAmount] = useState(
     initialEditBooking ? String(initialEditBooking.total_amount) : ""
   );
-  const [advanceAmount, setAdvanceAmount] = useState("0");
-  const [advanceMethod, setAdvanceMethod] = useState("Cash");
+  const initialAdvance = isEdit
+    ? extractAdvanceInfo(initialEditBooking)
+    : { amount: "0", method: "Cash" };
+  const [advanceAmount, setAdvanceAmount] = useState(initialAdvance.amount);
+  const [advanceMethod, setAdvanceMethod] = useState(initialAdvance.method);
+  const advanceDirtyRef = useRef(false);
   const [status, setStatus] = useState(initialEditBooking?.status || "Confirmed");
   const [lightSoundTeam, setLightSoundTeam] = useState(
     initialEditBooking?.light_sound_team_name || ""
@@ -95,6 +118,11 @@ export function BookingFormPage() {
         setLocation(b.location);
         setServices(b.services);
         setTotalAmount(String(b.total_amount));
+        if (!advanceDirtyRef.current) {
+          const advInfo = extractAdvanceInfo(b);
+          setAdvanceAmount(advInfo.amount);
+          setAdvanceMethod(advInfo.method);
+        }
         setStatus(b.status);
         setLightSoundTeam(b.light_sound_team_name || "");
         setDjArtist(b.dj_artist_name || "");
@@ -128,13 +156,11 @@ export function BookingFormPage() {
       next.total_amount = "Total amount must be greater than 0.";
     }
 
-    if (!isEdit) {
-      const adv = Number(advanceAmount || "0");
-      if (Number.isNaN(adv) || adv < 0) {
-        next.advance_amount = "Advance cannot be negative.";
-      } else if (!Number.isNaN(total) && adv > total) {
-        next.advance_amount = "Advance cannot exceed total amount.";
-      }
+    const adv = Number(advanceAmount || "0");
+    if (Number.isNaN(adv) || adv < 0) {
+      next.advance_amount = "Advance cannot be negative.";
+    } else if (!Number.isNaN(total) && adv > total) {
+      next.advance_amount = "Advance cannot exceed total amount.";
     }
 
     setErrors(next);
@@ -147,7 +173,7 @@ export function BookingFormPage() {
     try {
       const total = Number(totalAmount);
       if (isEdit) {
-        const updated = await api.updateBooking(id, {
+        const updatePayload = {
           customer_name: customerName.trim(),
           phone: phone.trim(),
           event_date: eventDate,
@@ -161,7 +187,12 @@ export function BookingFormPage() {
           dj_artist_name: djArtist.trim() || null,
           workers_names: workersNames.trim() || null,
           notes: notes.trim() || null,
-        });
+        };
+        if (advanceDirtyRef.current) {
+          updatePayload.advance_amount = Number(advanceAmount || "0");
+          updatePayload.advance_method = advanceMethod;
+        }
+        const updated = await api.updateBooking(id, updatePayload);
         patchBookingInCache(updated);
         navigate(`/bookings/${id}`, { replace: true, state: { booking: updated } });
       } else {
@@ -400,46 +431,52 @@ export function BookingFormPage() {
               ) : null}
             </div>
 
-            {!isEdit ? (
-              <div className="alert-info">
-                <div style={{ fontWeight: 800, marginBottom: 10 }}>
-                  Advance Payment (Optional)
-                </div>
-                <div className="field">
-                  <label className="field-label">Advance Amount (₹)</label>
-                  <input
-                    className={`input ${
-                      errors.advance_amount ? "input-error" : ""
-                    }`}
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={advanceAmount}
-                    onChange={(e) => setAdvanceAmount(e.target.value)}
-                  />
-                  {errors.advance_amount ? (
-                    <div className="error-msg">{errors.advance_amount}</div>
-                  ) : (
-                    <div className="helper-msg">
-                      Saved automatically as the first payment if &gt; 0.
-                    </div>
-                  )}
-                </div>
-                <label className="field-label">Advance Method</label>
-                <div className="chips" style={{ marginBottom: 0 }}>
-                  {PAYMENT_METHODS.map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className={`chip ${advanceMethod === m ? "active" : ""}`}
-                      onClick={() => setAdvanceMethod(m)}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
+            <div className="alert-info">
+              <div style={{ fontWeight: 800, marginBottom: 10 }}>
+                Advance Payment (Optional)
               </div>
-            ) : null}
+              <div className="field">
+                <label className="field-label">Advance Amount (₹)</label>
+                <input
+                  className={`input ${
+                    errors.advance_amount ? "input-error" : ""
+                  }`}
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={advanceAmount}
+                  onChange={(e) => {
+                    advanceDirtyRef.current = true;
+                    setAdvanceAmount(e.target.value);
+                  }}
+                />
+                {errors.advance_amount ? (
+                  <div className="error-msg">{errors.advance_amount}</div>
+                ) : (
+                  <div className="helper-msg">
+                    {isEdit
+                      ? "Updating this adjusts the booking advance payment and balance."
+                      : "Saved automatically as the first payment if > 0."}
+                  </div>
+                )}
+              </div>
+              <label className="field-label">Advance Method</label>
+              <div className="chips" style={{ marginBottom: 0 }}>
+                {PAYMENT_METHODS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`chip ${advanceMethod === m ? "active" : ""}`}
+                    onClick={() => {
+                      advanceDirtyRef.current = true;
+                      setAdvanceMethod(m);
+                    }}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="field">
               <label className="field-label">Status</label>

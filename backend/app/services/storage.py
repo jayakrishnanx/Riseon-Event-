@@ -134,6 +134,16 @@ class BackupConfigRecord:
     last_backup_error: str | None
 
 
+def _find_advance_payment(payments: list[Any]) -> Any | None:
+    if not payments:
+        return None
+    ordered = sorted(payments, key=lambda p: p.id)
+    for p in ordered:
+        if (p.note or "").strip().lower() == "advance payment":
+            return p
+    return ordered[0] if len(ordered) == 1 else None
+
+
 @runtime_checkable
 class StorageBackend(Protocol):
     """Unified persistence contract implemented by SQLAlchemy and Firebase Firestore."""
@@ -194,6 +204,8 @@ class StorageBackend(Protocol):
         updates: dict[str, Any],
         *,
         settle_balance: bool = False,
+        advance_amount: float | None = None,
+        advance_method: str | None = None,
     ) -> Any | None: ...
     def delete_booking(self, booking_id: int) -> bool: ...
 
@@ -458,6 +470,8 @@ class SqlStore:
         updates: dict[str, Any],
         *,
         settle_balance: bool = False,
+        advance_amount: float | None = None,
+        advance_method: str | None = None,
     ) -> Booking | None:
         booking = self.get_booking(booking_id)
         if booking is None:
@@ -468,7 +482,41 @@ class SqlStore:
             raise ValueError("End time must be after start time")
         for field_name, value in updates.items():
             setattr(booking, field_name, value)
+
+        if advance_amount is not None:
+            adv_val = round(float(advance_amount), 2)
+            adv_payment = _find_advance_payment(booking.payments)
+            other_paid = round(
+                sum(
+                    float(p.amount)
+                    for p in booking.payments
+                    if adv_payment is None or p.id != adv_payment.id
+                ),
+                2,
+            )
+            if adv_val + other_paid > float(booking.total_amount):
+                raise ValueError("Advance amount cannot exceed total amount")
+            if adv_payment is not None:
+                if adv_val <= 0:
+                    self.db.delete(adv_payment)
+                else:
+                    adv_payment.amount = adv_val
+                    if advance_method:
+                        adv_payment.method = advance_method
+            elif adv_val > 0:
+                self.db.add(
+                    Payment(
+                        booking_id=booking.id,
+                        amount=adv_val,
+                        method=advance_method or "Cash",
+                        paid_on=date.today(),
+                        note="Advance payment",
+                    )
+                )
+            self.db.flush()
+
         if settle_balance and booking.status == BookingStatus.COMPLETED.value:
+            self.db.refresh(booking, attribute_names=["payments"])
             paid = round(sum(float(p.amount) for p in booking.payments), 2)
             remaining = round(float(booking.total_amount) - paid, 2)
             if remaining > 0:
@@ -1049,6 +1097,8 @@ class FirestoreStore:
         updates: dict[str, Any],
         *,
         settle_balance: bool = False,
+        advance_amount: float | None = None,
+        advance_method: str | None = None,
     ) -> BookingRecord | None:
         with ThreadPoolExecutor(max_workers=2) as pool:
             doc_fut = pool.submit(self.client.get_doc, "bookings", booking_id)
@@ -1075,29 +1125,123 @@ class FirestoreStore:
             for p in pay_docs
             if int(p["booking_id"]) == booking_id
         ]
+
+        adv_payment_id_to_delete: int | None = None
+        adv_payment_doc_to_set: dict[str, Any] | None = None
+        new_adv_doc_amount: float | None = None
+
+        if advance_amount is not None:
+            adv_val = round(float(advance_amount), 2)
+            adv_payment = _find_advance_payment(payments)
+            other_paid = round(
+                sum(
+                    float(p.amount)
+                    for p in payments
+                    if adv_payment is None or p.id != adv_payment.id
+                ),
+                2,
+            )
+            if adv_val + other_paid > float(doc["total_amount"]):
+                raise ValueError("Advance amount cannot exceed total amount")
+            if adv_payment is not None:
+                if adv_val <= 0:
+                    adv_payment_id_to_delete = adv_payment.id
+                    payments = [p for p in payments if p.id != adv_payment.id]
+                else:
+                    adv_payment_doc_to_set = {
+                        "id": adv_payment.id,
+                        "booking_id": booking_id,
+                        "amount": adv_val,
+                        "method": advance_method or adv_payment.method,
+                        "paid_on": adv_payment.paid_on.isoformat(),
+                        "note": adv_payment.note or "Advance payment",
+                    }
+                    payments = [
+                        self._to_payment(adv_payment_doc_to_set)
+                        if p.id == adv_payment.id
+                        else p
+                        for p in payments
+                    ]
+            elif adv_val > 0:
+                new_adv_doc_amount = adv_val
+
         remaining = 0.0
         if settle_balance and doc.get("status") == BookingStatus.COMPLETED.value:
-            paid = round(sum(float(p.amount) for p in payments), 2)
+            paid = round(
+                sum(float(p.amount) for p in payments) + (new_adv_doc_amount or 0.0),
+                2,
+            )
             remaining = round(float(doc["total_amount"]) - paid, 2)
 
+        seq_requests = []
+        if new_adv_doc_amount is not None:
+            seq_requests.append("payments")
         if remaining > 0:
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                b_fut = pool.submit(self.client.set_doc, "bookings", booking_id, doc)
-                seq_fut = pool.submit(self.client.next_sequence, "payments")
-                b_fut.result()
-                payment_id = seq_fut.result()
-            payment_doc = {
-                "id": payment_id,
-                "booking_id": booking_id,
-                "amount": remaining,
-                "method": "Cash",
-                "paid_on": date.today().isoformat(),
-                "note": "Completed event balance",
-            }
-            self.client.set_doc("payments", payment_id, payment_doc)
-            payments.append(self._to_payment(payment_doc))
-        else:
-            self.client.set_doc("bookings", booking_id, doc)
+            seq_requests.append("payments")
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            write_futs = [pool.submit(self.client.set_doc, "bookings", booking_id, doc)]
+            if adv_payment_id_to_delete is not None:
+                write_futs.append(
+                    pool.submit(
+                        self.client.delete_doc, "payments", adv_payment_id_to_delete
+                    )
+                )
+            if adv_payment_doc_to_set is not None:
+                write_futs.append(
+                    pool.submit(
+                        self.client.set_doc,
+                        "payments",
+                        adv_payment_doc_to_set["id"],
+                        adv_payment_doc_to_set,
+                    )
+                )
+            seq_fut = (
+                pool.submit(self.client.next_sequences_batch, seq_requests)
+                if seq_requests
+                else None
+            )
+            for f in write_futs:
+                f.result()
+            new_ids = seq_fut.result() if seq_fut is not None else []
+
+        follow_ups: list[dict[str, Any]] = []
+        id_idx = 0
+        if new_adv_doc_amount is not None:
+            adv_id = new_ids[id_idx]
+            id_idx += 1
+            follow_ups.append(
+                {
+                    "id": adv_id,
+                    "booking_id": booking_id,
+                    "amount": new_adv_doc_amount,
+                    "method": advance_method or "Cash",
+                    "paid_on": date.today().isoformat(),
+                    "note": "Advance payment",
+                }
+            )
+        if remaining > 0:
+            rem_id = new_ids[id_idx]
+            follow_ups.append(
+                {
+                    "id": rem_id,
+                    "booking_id": booking_id,
+                    "amount": remaining,
+                    "method": "Cash",
+                    "paid_on": date.today().isoformat(),
+                    "note": "Completed event balance",
+                }
+            )
+        if follow_ups:
+            with ThreadPoolExecutor(max_workers=len(follow_ups)) as pool:
+                futs = [
+                    pool.submit(self.client.set_doc, "payments", pdoc["id"], pdoc)
+                    for pdoc in follow_ups
+                ]
+                for f in futs:
+                    f.result()
+            for pdoc in follow_ups:
+                payments.append(self._to_payment(pdoc))
 
         payments.sort(key=lambda p: (p.paid_on, p.id), reverse=True)
         return self._to_booking(doc, payments)

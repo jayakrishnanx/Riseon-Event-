@@ -140,6 +140,34 @@ def test_update_delete_and_validation(client: TestClient, auth_headers: dict[str
     assert upd.status_code == 200
     assert upd.json()["balance"] == 17000
 
+    # Edit advance amount up, down to 0, and reject > total_amount
+    upd_adv = client.put(
+        f"/api/bookings/{bid}",
+        json={"advance_amount": 8000, "advance_method": "Bank"},
+        headers=auth_headers,
+    )
+    assert upd_adv.status_code == 200
+    assert upd_adv.json()["paid_amount"] == 8000
+    assert upd_adv.json()["balance"] == 14000
+    assert upd_adv.json()["payments"][0]["method"] == "Bank"
+
+    upd_zero = client.put(
+        f"/api/bookings/{bid}",
+        json={"advance_amount": 0},
+        headers=auth_headers,
+    )
+    assert upd_zero.status_code == 200
+    assert upd_zero.json()["paid_amount"] == 0
+    assert upd_zero.json()["balance"] == 22000
+    assert upd_zero.json()["payments"] == []
+
+    bad_adv = client.put(
+        f"/api/bookings/{bid}",
+        json={"advance_amount": 25000},
+        headers=auth_headers,
+    )
+    assert bad_adv.status_code == 422
+
     assert client.post("/api/bookings", json=_sample_booking(phone="123"), headers=auth_headers).status_code == 422
     assert (
         client.post(

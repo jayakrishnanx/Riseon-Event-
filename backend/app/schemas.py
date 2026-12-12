@@ -147,6 +147,8 @@ class BookingUpdate(BaseModel):
     workers_names: str | None = Field(default=None, max_length=1000)
     notes: str | None = Field(default=None, max_length=2000)
     settle_balance: bool = False
+    advance_amount: float | None = Field(default=None, ge=0)
+    advance_method: PaymentMethod | None = None
 
     @field_validator("customer_name", "location", "services")
     @classmethod

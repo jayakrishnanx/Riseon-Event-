@@ -12,6 +12,7 @@ from app.schemas import (
     BookingUpdate,
     ConflictCheckResponse,
     PaymentCreate,
+    PaymentMethod,
     PaymentResponse,
 )
 from app.services.bookings import serialize_booking_summary
@@ -154,6 +155,18 @@ def update_booking(
 ) -> BookingDetailResponse:
     raw_updates = payload.model_dump(exclude_unset=True)
     settle_balance = bool(raw_updates.pop("settle_balance", False))
+    advance_amount_raw = raw_updates.pop("advance_amount", None)
+    advance_method_raw = raw_updates.pop("advance_method", None)
+    advance_amount = (
+        round(float(advance_amount_raw), 2)
+        if advance_amount_raw is not None
+        else None
+    )
+    advance_method = (
+        advance_method_raw.value
+        if isinstance(advance_method_raw, PaymentMethod)
+        else advance_method_raw
+    )
 
     cleaned_updates = {}
     for field, value in raw_updates.items():
@@ -166,7 +179,11 @@ def update_booking(
 
     try:
         booking = store.update_booking(
-            booking_id, cleaned_updates, settle_balance=settle_balance
+            booking_id,
+            cleaned_updates,
+            settle_balance=settle_balance,
+            advance_amount=advance_amount,
+            advance_method=advance_method,
         )
     except ValueError as exc:
         raise HTTPException(
