@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, patchBookingInCache } from "../api/client";
 import { ConfirmModal } from "./ConfirmModal";
-import { formatDate, formatINR, formatTime } from "../utils/format";
+import { formatDate, formatINR } from "../utils/format";
 
 function getInitials(name) {
   const parts = (name || "?").trim().split(/\s+/);
@@ -164,13 +164,6 @@ export function BookingCard({ booking, onBookingUpdated }) {
           if (e.key === "Enter" || e.key === " ") handleCardClick();
         }}
       >
-        <div className="booking-top">
-          <span className="booking-no">{booking.booking_no}</span>
-          <span className={`badge badge-${booking.status}`}>
-            {booking.status}
-          </span>
-        </div>
-
         <div className="booking-card-head">
           <div className="booking-avatar">
             {getInitials(booking.customer_name)}
@@ -193,28 +186,6 @@ export function BookingCard({ booking, onBookingUpdated }) {
           </a>
         </div>
 
-        <div className="pill-row">
-          <span className="soft-pill">
-            {formatTime(booking.start_time)} – {formatTime(booking.end_time)}
-          </span>
-          <span className="soft-pill soft-pill-blue">
-            {formatINR(booking.total_amount)}
-          </span>
-        </div>
-
-        <div
-          style={{
-            fontSize: 13,
-            color: "var(--text-sec)",
-            marginBottom: 10,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
-          🎵 {booking.services}
-        </div>
-
         <div className="money-bar">
           <div>
             <div className="money-label">Total</div>
@@ -234,21 +205,6 @@ export function BookingCard({ booking, onBookingUpdated }) {
             <div className="money-label">Balance</div>
             <div className="money-val">{formatINR(booking.balance)}</div>
           </div>
-        </div>
-
-        <div
-          style={{
-            marginTop: 8,
-            fontSize: 11,
-            fontWeight: 600,
-            color: "var(--text-muted)",
-            display: "flex",
-            justifyContent: "space-between",
-            gap: 8,
-          }}
-        >
-          <span>Swipe right to Edit →</span>
-          {canSwipeComplete ? <span>← Swipe left to Complete</span> : null}
         </div>
       </div>
     </div>
