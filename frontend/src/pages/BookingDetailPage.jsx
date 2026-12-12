@@ -11,6 +11,7 @@ import {
 import { ConfirmModal } from "../components/ConfirmModal";
 import { formatDate, formatINR, formatTime } from "../utils/format";
 import { shareOrDownloadPdf, triggerBlobDownload } from "../utils/pdfShare";
+import { openWhatsAppConfirmation } from "../utils/whatsapp";
 
 function findCachedBooking(bookingId, locationState) {
   if (locationState?.booking) return locationState.booking;
@@ -49,6 +50,9 @@ export function BookingDetailPage() {
   const [busy, setBusy] = useState(false);
 
   const [confirmAction, setConfirmAction] = useState(null); // "cancel" | "delete" | { type: "delete_payment", payment }
+  const [whatsappPromptOpen, setWhatsappPromptOpen] = useState(
+    () => Boolean(isJustCreated && initialBooking?.status !== "Cancelled")
+  );
 
   const loadData = useCallback(
     async (force = false) => {
@@ -92,6 +96,25 @@ export function BookingDetailPage() {
     }
     void loadData();
   }, [isJustCreated, loadData]);
+
+  const handleSendWhatsApp = () => {
+    if (!booking) return;
+    setWhatsappPromptOpen(false);
+    if (location.state?.isNew) {
+      navigate(location.pathname, { replace: true, state: { booking } });
+    }
+    const opened = openWhatsAppConfirmation(booking);
+    if (!opened) {
+      setError("Client phone number is invalid for WhatsApp.");
+    }
+  };
+
+  const handleDismissWhatsApp = () => {
+    setWhatsappPromptOpen(false);
+    if (location.state?.isNew) {
+      navigate(location.pathname, { replace: true, state: { booking } });
+    }
+  };
 
   const handleConfirmAction = async () => {
     if (!booking) return;
@@ -271,13 +294,24 @@ export function BookingDetailPage() {
               <button
                 type="button"
                 className="btn btn-outline"
-                style={{ marginBottom: 12 }}
+                style={{ marginBottom: 10 }}
                 onClick={() =>
                   navigate(`/quotations/new?bookingId=${booking.id}`)
                 }
               >
                 📄 Create Quotation for This Event
               </button>
+
+              {booking.status !== "Cancelled" ? (
+                <button
+                  type="button"
+                  className="btn btn-green"
+                  style={{ marginBottom: 12 }}
+                  onClick={handleSendWhatsApp}
+                >
+                  💬 Send Confirmation on WhatsApp
+                </button>
+              ) : null}
 
             <div className="card">
               <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800 }}>
@@ -454,6 +488,17 @@ export function BookingDetailPage() {
           </div>
         ) : null}
       </main>
+
+      <ConfirmModal
+        open={whatsappPromptOpen}
+        title={`Booking Saved! (${booking?.booking_no || ""})`}
+        message={`If ${booking?.customer_name || "the client"} (${booking?.phone || ""}) uses WhatsApp, would you like to send the booking confirmation message now?`}
+        confirmLabel="Send on WhatsApp"
+        cancelLabel="Not Now"
+        confirmVariant="btn-green"
+        onCancel={handleDismissWhatsApp}
+        onConfirm={handleSendWhatsApp}
+      />
 
       <ConfirmModal
         open={confirmAction !== null}
